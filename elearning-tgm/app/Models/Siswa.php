@@ -3,22 +3,19 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Siswa extends Model
 {
     protected $table = 'siswa';
-    protected $primaryKey = 'id_siswa';
+    protected $fillable = ['user_id', 'kelas_id', 'nis', 'nama', 'jenis_kelamin'];
 
-    protected $fillable = [
-        'id_user',
-        'id_kelas',
-        'nis',
-        'nama_siswa',
-    ];
-
-    public function user(): BelongsTo
+    public function user()
     {
-        return $this->belongsTo(User::class, 'id_user', 'id');
+        return $this->belongsTo(User::class);
+    }
+
+    public function kelas()
+    {
+        return $this->belongsTo(Kelas::class);
     }
 }

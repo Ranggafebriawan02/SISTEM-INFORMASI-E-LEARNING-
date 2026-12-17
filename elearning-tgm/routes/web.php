@@ -1,43 +1,83 @@
 <?php
 
+use App\Http\Controllers\AdminController;
+use App\Http\Controllers\AuthController;
+use App\Http\Controllers\GuruController;
+use App\Http\Controllers\SiswaController;
 use Illuminate\Support\Facades\Route;
-use App\Http\Controllers\ElearningController;
 
-Route::get('/', [ElearningController::class, 'index'])->name('home');
-Route::post('/login', [ElearningController::class, 'login'])->name('login');
-Route::post('/logout', [ElearningController::class, 'logout'])->name('logout');
+// Halaman Login Tunggal
+Route::get('/', [AuthController::class, 'showLogin'])->name('login');
+Route::post('/login', [AuthController::class, 'login'])->name('login.post');
+Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
 
-Route::middleware('auth')->group(function () {
-    // Unduh lampiran (materi / jawaban tugas / jawaban remedial) — hak akses dicek di controller
-    Route::get('/unduh/{tipe}/{id}', [ElearningController::class, 'unduhFile'])->whereNumber('id')->name('unduh.file');
+// Rute Admin
+Route::middleware(['auth', 'role:admin'])->prefix('admin')->name('admin.')->group(function () {
+    Route::get('/dashboard', [AdminController::class, 'dashboard'])->name('dashboard');
 
-    // Siswa
-    Route::post('/siswa/baca-materi', [ElearningController::class, 'tandaiBacaMateri'])->name('siswa.bacaMateri');
-    Route::post('/siswa/kumpul-tugas', [ElearningController::class, 'kumpulTugas'])->name('siswa.kumpulTugas');
-    Route::post('/siswa/submit-kuis', [ElearningController::class, 'submitKuis'])->name('siswa.submitKuis');
-    Route::post('/siswa/kumpul-remedial', [ElearningController::class, 'kumpulRemedial'])->name('siswa.kumpulRemedial');
+    Route::post('/tahun-ajaran', [AdminController::class, 'storeTahunAjaran'])->name('tahunAjaran.store');
+    Route::post('/tahun-ajaran/{tahunAjaran}/aktifkan', [AdminController::class, 'aktifkanTahunAjaran'])->name('tahunAjaran.aktifkan');
+    Route::delete('/tahun-ajaran/{tahunAjaran}', [AdminController::class, 'destroyTahunAjaran'])->name('tahunAjaran.destroy');
 
-    // Guru
-    Route::post('/guru/tambah-materi', [ElearningController::class, 'tambahMateri'])->name('guru.tambahMateri');
-    Route::post('/guru/hapus-materi', [ElearningController::class, 'hapusMateri'])->name('guru.hapusMateri');
-    Route::post('/guru/tambah-tugas', [ElearningController::class, 'tambahTugas'])->name('guru.tambahTugas');
-    Route::post('/guru/hapus-tugas', [ElearningController::class, 'hapusTugas'])->name('guru.hapusTugas');
-    Route::post('/guru/tambah-soal-tugas', [ElearningController::class, 'tambahSoalTugas'])->name('guru.tambahSoalTugas');
-    Route::post('/guru/hapus-soal-tugas', [ElearningController::class, 'hapusSoalTugas'])->name('guru.hapusSoalTugas');
-    Route::post('/guru/nilai-tugas', [ElearningController::class, 'nilaiTugas'])->name('guru.nilaiTugas');
-    Route::post('/guru/tambah-kuis', [ElearningController::class, 'tambahKuis'])->name('guru.tambahKuis');
-    Route::post('/guru/hapus-kuis', [ElearningController::class, 'hapusKuis'])->name('guru.hapusKuis');
-    Route::post('/guru/update-kkm', [ElearningController::class, 'updateKkm'])->name('guru.updateKkm');
-    Route::post('/guru/beri-remedial', [ElearningController::class, 'beriRemedial'])->name('guru.beriRemedial');
-    Route::post('/guru/nilai-remedial', [ElearningController::class, 'nilaiRemedial'])->name('guru.nilaiRemedial');
-    Route::get('/guru/ekspor-nilai', [ElearningController::class, 'eksporNilai'])->name('guru.eksporNilai');
+    Route::post('/guru', [AdminController::class, 'storeGuru'])->name('guru.store');
+    Route::delete('/guru/{guru}', [AdminController::class, 'destroyGuru'])->name('guru.destroy');
 
-    // Admin
-    Route::post('/admin/tambah-siswa', [ElearningController::class, 'adminTambahSiswa'])->name('admin.tambahSiswa');
-    Route::post('/admin/tambah-guru', [ElearningController::class, 'adminTambahGuru'])->name('admin.tambahGuru');
-    Route::post('/admin/tambah-kelas', [ElearningController::class, 'adminTambahKelas'])->name('admin.tambahKelas');
-    Route::post('/admin/tambah-mapel', [ElearningController::class, 'adminTambahMapel'])->name('admin.tambahMapel');
-    Route::post('/admin/tambah-pengampu', [ElearningController::class, 'adminTambahPengampu'])->name('admin.tambahPengampu');
-    Route::post('/admin/tambah-tahun-ajaran', [ElearningController::class, 'adminTambahTahunAjaran'])->name('admin.tambahTahunAjaran');
-    Route::post('/admin/aktifkan-tahun-ajaran', [ElearningController::class, 'adminAktifkanTahunAjaran'])->name('admin.aktifkanTahunAjaran');
+    Route::post('/siswa', [AdminController::class, 'storeSiswa'])->name('siswa.store');
+    Route::delete('/siswa/{siswa}', [AdminController::class, 'destroySiswa'])->name('siswa.destroy');
+    Route::post('/siswa/import', [AdminController::class, 'importSiswa'])->name('siswa.import');
+    Route::post('/siswa/kenaikan-kelas', [AdminController::class, 'kenaikanKelas'])->name('siswa.kenaikanKelas');
+
+    Route::post('/kelas', [AdminController::class, 'storeKelas'])->name('kelas.store');
+    Route::post('/kelas/{kelas}/wali', [AdminController::class, 'updateWaliKelas'])->name('kelas.wali');
+    Route::delete('/kelas/{kelas}', [AdminController::class, 'destroyKelas'])->name('kelas.destroy');
+
+    Route::post('/mapel', [AdminController::class, 'storeMapel'])->name('mapel.store');
+    Route::post('/mapel/{mapel}', [AdminController::class, 'updateMapel'])->name('mapel.update');
+
+    Route::post('/pengajaran', [AdminController::class, 'storePengajaran'])->name('pengajaran.store');
+    Route::delete('/pengajaran/{pengajaran}', [AdminController::class, 'destroyPengajaran'])->name('pengajaran.destroy');
+
+    Route::post('/users/{user}/reset-password', [AdminController::class, 'resetPassword'])->name('users.resetPassword');
+
+    Route::post('/pengumuman', [AdminController::class, 'storePengumuman'])->name('pengumuman.store');
+    Route::delete('/pengumuman/{pengumuman}', [AdminController::class, 'destroyPengumuman'])->name('pengumuman.destroy');
+});
+
+// Rute Guru
+Route::middleware(['auth', 'role:guru'])->prefix('guru')->name('guru.')->group(function () {
+    Route::get('/dashboard', [GuruController::class, 'dashboard'])->name('dashboard');
+    Route::post('/materi', [GuruController::class, 'storeMateri'])->name('materi.store');
+    Route::delete('/materi/{materi}', [GuruController::class, 'destroyMateri'])->name('materi.destroy');
+    Route::post('/tugas', [GuruController::class, 'storeTugas'])->name('tugas.store');
+    Route::delete('/tugas/{tugas}', [GuruController::class, 'destroyTugas'])->name('tugas.destroy');
+    Route::post('/pengumpulan/{pengumpulan}/nilai', [GuruController::class, 'nilaiPengumpulan'])->name('pengumpulan.nilai');
+
+    Route::post('/bank-soal', [GuruController::class, 'storeBankSoal'])->name('bankSoal.store');
+    Route::delete('/bank-soal/{bankSoal}', [GuruController::class, 'destroyBankSoal'])->name('bankSoal.destroy');
+
+    Route::post('/kuis', [GuruController::class, 'storeKuis'])->name('kuis.store');
+    Route::delete('/kuis/{kuis}', [GuruController::class, 'destroyKuis'])->name('kuis.destroy');
+    Route::post('/kuis/{kuis}/soal', [GuruController::class, 'storeSoalKuis'])->name('kuis.soal.store');
+    Route::delete('/kuis-soal/{soalKuis}', [GuruController::class, 'destroySoalKuis'])->name('kuis.soal.destroy');
+
+    Route::post('/nilai', [GuruController::class, 'storeNilai'])->name('nilai.store');
+    Route::get('/rekap/export', [GuruController::class, 'exportRekap'])->name('rekap.export');
+    Route::get('/rekap-wali/export', [GuruController::class, 'exportRekapWali'])->name('rekapWali.export');
+
+    Route::post('/remedial', [GuruController::class, 'storeRemedial'])->name('remedial.store');
+    Route::post('/remedial/{remedial}/nilai', [GuruController::class, 'nilaiRemedial'])->name('remedial.nilai');
+
+    Route::post('/absensi', [GuruController::class, 'storeAbsensi'])->name('absensi.store');
+
+    Route::post('/pengumuman', [GuruController::class, 'storePengumuman'])->name('pengumuman.store');
+    Route::delete('/pengumuman/{pengumuman}', [GuruController::class, 'destroyPengumuman'])->name('pengumuman.destroy');
+});
+
+// Rute Siswa
+Route::middleware(['auth', 'role:siswa'])->prefix('siswa')->name('siswa.')->group(function () {
+    Route::get('/dashboard', [SiswaController::class, 'dashboard'])->name('dashboard');
+    Route::post('/tugas/{tugas}/kumpul', [SiswaController::class, 'kumpulTugas'])->name('tugas.kumpul');
+    Route::get('/kuis/{kuis}', [SiswaController::class, 'showKuis'])->name('kuis.show');
+    Route::post('/kuis/{kuis}/submit', [SiswaController::class, 'submitKuis'])->name('kuis.submit');
+    Route::post('/remedial/{remedial}/kumpul', [SiswaController::class, 'kumpulRemedial'])->name('remedial.kumpul');
 });

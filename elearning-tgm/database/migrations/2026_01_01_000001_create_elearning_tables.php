@@ -8,176 +8,198 @@ return new class extends Migration
 {
     public function up(): void
     {
-        // Tambah kolom role & username pada tabel users bawaan Laravel
         Schema::table('users', function (Blueprint $table) {
-            $table->string('username')->unique()->after('id');
-            $table->enum('role', ['admin', 'guru', 'siswa'])->default('siswa')->after('password');
+            if (!Schema::hasColumn('users', 'username')) {
+                $table->string('username', 50)->unique()->after('id');
+            }
+            if (!Schema::hasColumn('users', 'role')) {
+                $table->enum('role', ['admin', 'guru', 'siswa'])->default('siswa')->after('password');
+            }
+        });
+
+        Schema::create('tahun_ajaran', function (Blueprint $table) {
+            $table->id();
+            $table->string('tahun', 20);
+            $table->enum('semester', ['Ganjil', 'Genap']);
+            $table->boolean('is_active')->default(false);
+            $table->timestamps();
+            $table->unique(['tahun', 'semester']);
         });
 
         Schema::create('guru', function (Blueprint $table) {
-            $table->id('id_guru');
-            $table->foreignId('id_user')->constrained('users')->onDelete('cascade');
-            $table->string('kode_guru', 10)->unique();
-            $table->string('nama_guru', 100);
-            $table->string('tugas_tambahan', 100)->nullable();
+            $table->id();
+            $table->foreignId('user_id')->constrained('users')->cascadeOnDelete();
+            $table->string('kode_guru', 20)->unique();
+            $table->string('nama', 100);
+            $table->string('nip', 30)->nullable();
+            $table->text('tugas_tambahan')->nullable();
             $table->timestamps();
         });
 
         Schema::create('kelas', function (Blueprint $table) {
-            $table->id('id_kelas');
+            $table->id();
             $table->string('nama_kelas', 20)->unique();
-            $table->foreignId('id_wali_kelas')->nullable()->constrained('guru', 'id_guru')->nullOnDelete();
+            $table->enum('tingkat', ['X', 'XI', 'XII']);
+            $table->foreignId('wali_kelas_id')->nullable()->constrained('guru')->nullOnDelete();
             $table->timestamps();
         });
 
         Schema::create('siswa', function (Blueprint $table) {
-            $table->id('id_siswa');
-            $table->foreignId('id_user')->constrained('users')->onDelete('cascade');
-            $table->foreignId('id_kelas')->constrained('kelas', 'id_kelas')->onDelete('restrict');
-            $table->string('nis', 20)->unique();
-            $table->string('nama_siswa', 100);
+            $table->id();
+            $table->foreignId('user_id')->constrained('users')->cascadeOnDelete();
+            $table->foreignId('kelas_id')->constrained('kelas')->restrictOnDelete();
+            $table->string('nis', 30)->unique();
+            $table->string('nama', 100);
+            $table->enum('jenis_kelamin', ['L', 'P'])->default('L');
             $table->timestamps();
         });
 
-        Schema::create('mata_pelajaran', function (Blueprint $table) {
-            $table->id('id_mapel');
+        Schema::create('mapel', function (Blueprint $table) {
+            $table->id();
             $table->string('nama_mapel', 100)->unique();
-            $table->integer('kkm_default')->default(75);
+            $table->integer('kkm')->default(75);
+            $table->boolean('aktif_elearning')->default(false);
             $table->timestamps();
         });
 
-        Schema::create('tahun_ajaran', function (Blueprint $table) {
-            $table->id('id_tahun_ajaran');
-            $table->string('tahun_ajaran', 20);
-            $table->enum('semester', ['Ganjil', 'Genap']);
-            $table->boolean('is_active')->default(false);
-            $table->timestamps();
-            $table->unique(['tahun_ajaran', 'semester']);
-        });
-
-        Schema::create('pengampu_mapel', function (Blueprint $table) {
-            $table->id('id_pengampu');
-            $table->foreignId('id_guru')->constrained('guru', 'id_guru')->onDelete('cascade');
-            $table->foreignId('id_mapel')->constrained('mata_pelajaran', 'id_mapel')->onDelete('cascade');
-            $table->foreignId('id_kelas')->constrained('kelas', 'id_kelas')->onDelete('cascade');
-            $table->foreignId('id_tahun_ajaran')->constrained('tahun_ajaran', 'id_tahun_ajaran')->onDelete('cascade');
+        Schema::create('pengajaran', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('guru_id')->constrained('guru')->cascadeOnDelete();
+            $table->foreignId('mapel_id')->constrained('mapel')->cascadeOnDelete();
+            $table->foreignId('kelas_id')->nullable()->constrained('kelas')->cascadeOnDelete();
+            $table->foreignId('tahun_ajaran_id')->nullable()->constrained('tahun_ajaran')->cascadeOnDelete();
             $table->integer('kkm')->default(75);
             $table->timestamps();
-            $table->unique(['id_guru', 'id_mapel', 'id_kelas', 'id_tahun_ajaran'], 'unique_pengampu_periode');
+            $table->unique(['guru_id', 'mapel_id', 'kelas_id', 'tahun_ajaran_id'], 'pengajaran_unique');
         });
 
         Schema::create('materi', function (Blueprint $table) {
-            $table->id('id_materi');
-            $table->foreignId('id_pengampu')->constrained('pengampu_mapel', 'id_pengampu')->onDelete('cascade');
+            $table->id();
+            $table->foreignId('pengajaran_id')->constrained('pengajaran')->cascadeOnDelete();
+            $table->integer('pertemuan')->default(1);
             $table->string('judul', 150);
-            $table->text('file_atau_teks');
-            $table->timestamp('tanggal_upload')->useCurrent();
+            $table->text('deskripsi')->nullable();
+            $table->string('file_path', 255)->nullable();
+            $table->string('tautan', 255)->nullable();
             $table->timestamps();
-        });
-
-        Schema::create('progres_materi', function (Blueprint $table) {
-            $table->id('id_progres');
-            $table->foreignId('id_materi')->constrained('materi', 'id_materi')->onDelete('cascade');
-            $table->foreignId('id_siswa')->constrained('siswa', 'id_siswa')->onDelete('cascade');
-            $table->enum('status_baca', ['belum', 'sudah'])->default('belum');
-            $table->timestamp('waktu_baca')->nullable();
-            $table->timestamps();
-            $table->unique(['id_materi', 'id_siswa']);
         });
 
         Schema::create('tugas', function (Blueprint $table) {
-            $table->id('id_tugas');
-            $table->foreignId('id_pengampu')->constrained('pengampu_mapel', 'id_pengampu')->onDelete('cascade');
+            $table->id();
+            $table->foreignId('pengajaran_id')->constrained('pengajaran')->cascadeOnDelete();
             $table->string('judul', 150);
             $table->text('deskripsi')->nullable();
-            $table->dateTime('deadline');
+            $table->string('lampiran', 255)->nullable();
+            $table->dateTime('batas_waktu');
             $table->timestamps();
         });
 
         Schema::create('pengumpulan_tugas', function (Blueprint $table) {
-            $table->id('id_pengumpulan');
-            $table->foreignId('id_tugas')->constrained('tugas', 'id_tugas')->onDelete('cascade');
-            $table->foreignId('id_siswa')->constrained('siswa', 'id_siswa')->onDelete('cascade');
-            $table->string('file_jawaban', 255);
+            $table->id();
+            $table->foreignId('tugas_id')->constrained('tugas')->cascadeOnDelete();
+            $table->foreignId('siswa_id')->constrained('siswa')->cascadeOnDelete();
+            $table->string('file_path', 255);
+            $table->enum('status', ['tepat_waktu', 'terlambat'])->default('tepat_waktu');
             $table->decimal('nilai', 5, 2)->nullable();
-            $table->enum('status', ['terkumpul', 'dinilai', 'terlambat'])->default('terkumpul');
-            $table->timestamp('tanggal_kumpul')->useCurrent();
+            $table->text('komentar')->nullable();
+            $table->timestamp('dikumpulkan_pada')->useCurrent();
             $table->timestamps();
-            $table->unique(['id_tugas', 'id_siswa']);
+            $table->unique(['tugas_id', 'siswa_id']);
+        });
+
+        Schema::create('bank_soal', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('guru_id')->constrained('guru')->cascadeOnDelete();
+            $table->foreignId('mapel_id')->constrained('mapel')->cascadeOnDelete();
+            $table->enum('jenis', ['pilihan_ganda', 'isian_singkat'])->default('pilihan_ganda');
+            $table->text('pertanyaan');
+            $table->string('opsi_a', 255)->nullable();
+            $table->string('opsi_b', 255)->nullable();
+            $table->string('opsi_c', 255)->nullable();
+            $table->string('opsi_d', 255)->nullable();
+            $table->string('kunci_jawaban', 255);
+            $table->timestamps();
         });
 
         Schema::create('kuis', function (Blueprint $table) {
-            $table->id('id_kuis');
-            $table->foreignId('id_pengampu')->constrained('pengampu_mapel', 'id_pengampu')->onDelete('cascade');
+            $table->id();
+            $table->foreignId('pengajaran_id')->constrained('pengajaran')->cascadeOnDelete();
             $table->string('judul', 150);
-            $table->dateTime('tanggal');
+            $table->integer('durasi_menit')->default(30);
+            $table->dateTime('jadwal_mulai');
+            $table->dateTime('jadwal_selesai');
             $table->timestamps();
         });
 
         Schema::create('soal_kuis', function (Blueprint $table) {
-            $table->id('id_soal');
-            $table->foreignId('id_kuis')->constrained('kuis', 'id_kuis')->onDelete('cascade');
-            $table->text('pertanyaan');
-            $table->string('opsi_a', 255);
-            $table->string('opsi_b', 255);
-            $table->string('opsi_c', 255);
-            $table->string('opsi_d', 255);
-            $table->enum('kunci_jawaban', ['A', 'B', 'C', 'D']);
+            $table->id();
+            $table->foreignId('kuis_id')->constrained('kuis')->cascadeOnDelete();
+            $table->foreignId('bank_soal_id')->constrained('bank_soal')->cascadeOnDelete();
+            $table->integer('bobot')->default(10);
             $table->timestamps();
+            $table->unique(['kuis_id', 'bank_soal_id']);
         });
 
         Schema::create('hasil_kuis', function (Blueprint $table) {
-            $table->id('id_hasil');
-            $table->foreignId('id_kuis')->constrained('kuis', 'id_kuis')->onDelete('cascade');
-            $table->foreignId('id_siswa')->constrained('siswa', 'id_siswa')->onDelete('cascade');
-            $table->decimal('skor_otomatis', 5, 2);
-            $table->timestamp('tanggal_selesai')->useCurrent();
+            $table->id();
+            $table->foreignId('kuis_id')->constrained('kuis')->cascadeOnDelete();
+            $table->foreignId('siswa_id')->constrained('siswa')->cascadeOnDelete();
+            $table->json('jawaban_json')->nullable();
+            $table->decimal('skor', 5, 2)->default(0);
+            $table->timestamp('selesai_pada')->nullable();
             $table->timestamps();
-            $table->unique(['id_kuis', 'id_siswa']);
+            $table->unique(['kuis_id', 'siswa_id']);
         });
 
-        Schema::create('rekap_nilai', function (Blueprint $table) {
-            $table->id('id_rekap');
-            $table->foreignId('id_siswa')->constrained('siswa', 'id_siswa')->onDelete('cascade');
-            $table->foreignId('id_pengampu')->constrained('pengampu_mapel', 'id_pengampu')->onDelete('cascade');
-            $table->decimal('rata_tugas', 5, 2)->default(0);
-            $table->decimal('rata_kuis', 5, 2)->default(0);
+        Schema::create('nilai', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('pengajaran_id')->constrained('pengajaran')->cascadeOnDelete();
+            $table->foreignId('siswa_id')->constrained('siswa')->cascadeOnDelete();
+            $table->decimal('nilai_tugas_luring', 5, 2)->nullable();
+            $table->decimal('nilai_uts', 5, 2)->nullable();
+            $table->decimal('nilai_uas', 5, 2)->nullable();
             $table->decimal('nilai_akhir', 5, 2)->default(0);
-            $table->enum('status_tuntas', ['tuntas', 'wajib_remedial'])->default('tuntas');
             $table->timestamps();
-            $table->unique(['id_siswa', 'id_pengampu']);
+            $table->unique(['pengajaran_id', 'siswa_id']);
         });
 
         Schema::create('remedial', function (Blueprint $table) {
-            $table->id('id_remedial');
-            $table->foreignId('id_rekap')->constrained('rekap_nilai', 'id_rekap')->onDelete('cascade');
+            $table->id();
+            $table->foreignId('nilai_id')->constrained('nilai')->cascadeOnDelete();
             $table->text('tugas_remedial');
             $table->string('file_jawaban', 255)->nullable();
             $table->decimal('nilai_remedial', 5, 2)->nullable();
             $table->enum('status', ['ditugaskan', 'dikumpulkan', 'selesai'])->default('ditugaskan');
             $table->timestamps();
         });
+
+        Schema::create('pengumuman', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('user_id')->constrained('users')->cascadeOnDelete();
+            $table->foreignId('kelas_id')->nullable()->constrained('kelas')->cascadeOnDelete();
+            $table->string('judul', 150);
+            $table->text('isi');
+            $table->timestamps();
+        });
     }
 
     public function down(): void
     {
+        Schema::dropIfExists('pengumuman');
         Schema::dropIfExists('remedial');
-        Schema::dropIfExists('rekap_nilai');
+        Schema::dropIfExists('nilai');
         Schema::dropIfExists('hasil_kuis');
         Schema::dropIfExists('soal_kuis');
         Schema::dropIfExists('kuis');
+        Schema::dropIfExists('bank_soal');
         Schema::dropIfExists('pengumpulan_tugas');
         Schema::dropIfExists('tugas');
-        Schema::dropIfExists('progres_materi');
         Schema::dropIfExists('materi');
-        Schema::dropIfExists('pengampu_mapel');
-        Schema::dropIfExists('tahun_ajaran');
-        Schema::dropIfExists('mata_pelajaran');
+        Schema::dropIfExists('pengajaran');
+        Schema::dropIfExists('mapel');
         Schema::dropIfExists('siswa');
         Schema::dropIfExists('kelas');
         Schema::dropIfExists('guru');
-        Schema::table('users', function (Blueprint $table) {
-            $table->dropColumn(['username', 'role']);
-        });
+        Schema::dropIfExists('tahun_ajaran');
     }
 };

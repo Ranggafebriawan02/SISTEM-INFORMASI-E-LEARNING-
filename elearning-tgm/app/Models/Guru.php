@@ -3,22 +3,24 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Guru extends Model
 {
     protected $table = 'guru';
-    protected $primaryKey = 'id_guru';
+    protected $fillable = ['user_id', 'kode_guru', 'nama', 'nip', 'tugas_tambahan'];
 
-    protected $fillable = [
-        'id_user',
-        'kode_guru',
-        'nama_guru',
-        'tugas_tambahan',
-    ];
-
-    public function user(): BelongsTo
+    public function user()
     {
-        return $this->belongsTo(User::class, 'id_user', 'id');
+        return $this->belongsTo(User::class);
+    }
+
+    public function kelasPerwalian()
+    {
+        return $this->hasOne(Kelas::class, 'wali_kelas_id');
+    }
+
+    public function pengajaran()
+    {
+        return $this->hasMany(Pengajaran::class);
     }
 }

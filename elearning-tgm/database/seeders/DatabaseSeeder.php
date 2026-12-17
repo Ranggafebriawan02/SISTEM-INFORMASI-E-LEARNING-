@@ -2,261 +2,254 @@
 
 namespace Database\Seeders;
 
+use App\Models\Guru;
+use App\Models\Kelas;
+use App\Models\Mapel;
+use App\Models\Pengajaran;
+use App\Models\User;
 use Illuminate\Database\Seeder;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 
 class DatabaseSeeder extends Seeder
 {
     public function run(): void
     {
-        $password = Hash::make('123456');
+        $passwordGuru = Hash::make('guru123');
 
-        // 1. Admin / Guru TIK
-        DB::table('users')->insert([
-            'username' => 'admin',
-            'name' => 'Misgianto T. / Guru TIK',
-            'email' => 'admin@smatgm.sch.id',
-            'password' => $password,
-            'role' => 'admin',
-        ]);
+        // Tahun ajaran default (dibutuhkan form pengajaran)
+        \App\Models\TahunAjaran::updateOrCreate(
+            ['tahun' => '2026/2027', 'semester' => 'Ganjil'],
+            ['is_active' => true]
+        );
 
-        // 2. 5 Mata Pelajaran Fokus (Bab I Proposal Skripsi)
-        $mapels = [
-            ['nama_mapel' => 'Bahasa Indonesia', 'kkm_default' => 75],
-            ['nama_mapel' => 'Bahasa Inggris', 'kkm_default' => 75],
-            ['nama_mapel' => 'Matematika', 'kkm_default' => 75],
-            ['nama_mapel' => 'Kimia', 'kkm_default' => 75],
-            ['nama_mapel' => 'Informatika', 'kkm_default' => 75],
-        ];
-        DB::table('mata_pelajaran')->insert($mapels);
-
-        // 3. Data 24 Guru (Sesuai Data Wawancara SMA Taruna Gajah Mada Metro)
-        $gurusData = [
-            ['1A', 'Zaenudin, M.Pd.I', 'Kepsek'],
-            ['2B', 'Lilik Toyibah, S.Pd', 'Bendahara'],
-            ['13B', 'Jayus Sutarmono, S.Pd.I', 'Wali Kelas XI.4'],
-            ['3C', 'Dwi Wijayanti, S.Pd', 'Wali Kelas XII.1'],
-            ['4D', 'Nur Wahid, S.Pd', 'Wali Kelas XII.2 / Wakur'],
-            ['11E', 'Anisa Novianti, S.Pd', 'Wali Kelas XI.1'],
-            ['10M', 'Ernawati, S.Pd', 'Wali Kelas XII.3'],
-            ['12J', 'Putri Nuramallia, S.Pd', null],
-            ['19N', 'Raisha Fauziyah, S.Si', 'Wali Kelas XI.3'],
-            ['17J', 'Surya Widiastuti, S.Pd', 'Wali Kelas XII.5'],
-            ['14O', 'Bagus Yudha Prasetiya, S.Pd', 'Wali Kelas X.3'],
-            ['20S', 'Panca Nova A., S.Sos', 'Wali Kelas X.4'],
-            ['5F', 'Guntur Ferdian Yusuf, S.Pd', null],
-            ['6F', 'Adi Prasetiyo, S.Pd', 'Wali Kelas X.2'],
-            ['7G', 'Nur Indah Tika Haswuri, S.Pd', 'Wali Kelas XII.4'],
-            ['22I', 'Nia Asniati, S.Pd', null],
-            ['18T', 'Dessy Wiliyawati, S.Pd', 'Wali Kelas X.5'],
-            ['16Q', 'Ridwan, M.Pd', 'Wakasis'],
-            ['9K', 'Chrystiana Andy P, S.Pd', null],
-            ['21K', 'Panggih Mulyanto, S.Pd', null],
-            ['15A', 'Chairul Ariantono, S.Pd.I', 'Wali Kelas XI.5'],
-            ['25I', 'Luthfi Sabrina', 'Wali Kelas XI.2'],
-            ['24L', 'Fitra Setiawan, S.Kom', null],
-            ['23P', 'Fahmi Khoirudin', null],
+        // 1) 21 Mapel (aktif_elearning hanya 5)
+        $mapelAktif = [
+            'Bahasa Indonesia',
+            'Bahasa Inggris',
+            'Matematika',
+            'Kimia',
+            'Teknik Informatika',
         ];
 
-        $guruMap = [];
-        $usernameMapel = [
-            '3C' => 'guru bahasa indonesia',
-            '7G' => 'guru bahasa inggris',
-            '4D' => 'guru matematika',
-            '19N' => 'guru kimia',
-            '11E' => 'guru informatika',
+        $mapelList = [
+            'Pendidikan Agama Islam dan Budi Pekerti/PAI',
+            'Pendidikan Pancasila dan Kewarganegaraan/PKN',
+            'Bahasa Indonesia',
+            'Matematika',
+            'Matematika Tingkat Lanjut',
+            'Teknik Informatika',
+            'Fisika',
+            'Kewirausahaan/KWU',
+            'Kimia',
+            'Ekonomi',
+            'Biologi',
+            'Sosiologi',
+            'Sejarah',
+            'Bahasa Inggris',
+            'Bahasa Inggris Tingkat Lanjut',
+            'Kesenian',
+            'Geografi',
+            'Pendidikan Anti Korupsi/PAK',
+            'Bahasa Arab',
+            'PJOK (Pendidikan Jasmani, Olahraga, dan Kesehatan)',
+            'Teknik Sepeda Motor',
         ];
 
-        foreach ($gurusData as $g) {
-            $uId = DB::table('users')->insertGetId([
-                'username' => $usernameMapel[$g[0]] ?? $g[0],
-                'name' => $g[1],
-                'email' => strtolower($g[0]) . '@smatgm.sch.id',
-                'password' => $password,
-                'role' => 'guru',
-            ]);
-            $guruMap[$g[0]] = DB::table('guru')->insertGetId([
-                'id_user' => $uId,
-                'kode_guru' => $g[0],
-                'nama_guru' => $g[1],
-                'tugas_tambahan' => $g[2],
-            ]);
+        $mapels = [];
+        foreach ($mapelList as $namaMapel) {
+            $mapels[$namaMapel] = Mapel::updateOrCreate(
+                ['nama_mapel' => $namaMapel],
+                [
+                    'kkm' => 75,
+                    'aktif_elearning' => in_array($namaMapel, $mapelAktif, true),
+                ]
+            );
         }
 
-        // 4. Tahun Ajaran & Semester (Ganjil / Genap)
-        $taGanjil = DB::table('tahun_ajaran')->insertGetId([
-            'tahun_ajaran' => '2026/2027',
-            'semester' => 'Ganjil',
-            'is_active' => true,
-        ]);
-        DB::table('tahun_ajaran')->insert([
-            'tahun_ajaran' => '2026/2027',
-            'semester' => 'Genap',
-            'is_active' => false,
-        ]);
-
-        // 5. Kelas (X, XI, XII)
-        $kelasX1 = DB::table('kelas')->insertGetId(['nama_kelas' => 'X.1', 'id_wali_kelas' => $guruMap['16Q']]);
-        $kelasXI1 = DB::table('kelas')->insertGetId(['nama_kelas' => 'XI.1', 'id_wali_kelas' => $guruMap['11E']]);
-        $kelasXII1 = DB::table('kelas')->insertGetId(['nama_kelas' => 'XII.1', 'id_wali_kelas' => $guruMap['3C']]);
-
-        // 6. Pengampu 5 Mapel Fokus di Kelas XI.1 (Semester Ganjil 2026/2027)
-        $pBindo = DB::table('pengampu_mapel')->insertGetId(['id_guru' => $guruMap['3C'], 'id_mapel' => 1, 'id_kelas' => $kelasXI1, 'id_tahun_ajaran' => $taGanjil, 'kkm' => 75]);
-        $pBing = DB::table('pengampu_mapel')->insertGetId(['id_guru' => $guruMap['7G'], 'id_mapel' => 2, 'id_kelas' => $kelasXI1, 'id_tahun_ajaran' => $taGanjil, 'kkm' => 75]);
-        $pMtk = DB::table('pengampu_mapel')->insertGetId(['id_guru' => $guruMap['4D'], 'id_mapel' => 3, 'id_kelas' => $kelasXI1, 'id_tahun_ajaran' => $taGanjil, 'kkm' => 75]);
-        $pKimia = DB::table('pengampu_mapel')->insertGetId(['id_guru' => $guruMap['19N'], 'id_mapel' => 4, 'id_kelas' => $kelasXI1, 'id_tahun_ajaran' => $taGanjil, 'kkm' => 75]);
-        $pInfo = DB::table('pengampu_mapel')->insertGetId(['id_guru' => $guruMap['11E'], 'id_mapel' => 5, 'id_kelas' => $kelasXI1, 'id_tahun_ajaran' => $taGanjil, 'kkm' => 75]);
-
-        // 6. Data Siswa Contoh Kelas XI.1
-        $siswasData = [
-            ['2024001', 'Ahmad Fauzi', 88, 86, 'siswa1'],
-            ['2024002', 'Budi Santoso', 66, 70, 'siswa'],
-            ['2024003', 'Citra Lestari', 92, 90, 'siswa3'],
-            ['2024004', 'Dewi Anggraini', 74, 72, 'siswa4'],
+        // Alias untuk pencocokan nama mapel dari data guru
+        $mapelAlias = [
+            'PAI' => 'Pendidikan Agama Islam dan Budi Pekerti/PAI',
+            'Pendidikan Agama Islam dan Budi Pekerti/PAI' => 'Pendidikan Agama Islam dan Budi Pekerti/PAI',
+            'PKN' => 'Pendidikan Pancasila dan Kewarganegaraan/PKN',
+            'Pendidikan Pancasila dan Kewarganegaraan/PKN' => 'Pendidikan Pancasila dan Kewarganegaraan/PKN',
+            'Bahasa Indonesia' => 'Bahasa Indonesia',
+            'Matematika' => 'Matematika',
+            'Matematika Tingkat Lanjut' => 'Matematika Tingkat Lanjut',
+            'Teknik Informatika' => 'Teknik Informatika',
+            'Fisika' => 'Fisika',
+            'Kewirausahaan/KWU' => 'Kewirausahaan/KWU',
+            'KWU' => 'Kewirausahaan/KWU',
+            'Kimia' => 'Kimia',
+            'Ekonomi' => 'Ekonomi',
+            'Biologi' => 'Biologi',
+            'Sosiologi' => 'Sosiologi',
+            'Sejarah' => 'Sejarah',
+            'Bahasa Inggris' => 'Bahasa Inggris',
+            'Bahasa Inggris Tingkat Lanjut' => 'Bahasa Inggris Tingkat Lanjut',
+            'Kesenian' => 'Kesenian',
+            'Geografi' => 'Geografi',
+            'Pendidikan Anti Korupsi/PAK' => 'Pendidikan Anti Korupsi/PAK',
+            'PAK' => 'Pendidikan Anti Korupsi/PAK',
+            'Bahasa Arab' => 'Bahasa Arab',
+            'PJOK' => 'PJOK (Pendidikan Jasmani, Olahraga, dan Kesehatan)',
+            'PJOK (Pendidikan Jasmani, Olahraga, dan Kesehatan)' => 'PJOK (Pendidikan Jasmani, Olahraga, dan Kesehatan)',
+            'Teknik Sepeda Motor' => 'Teknik Sepeda Motor',
         ];
 
-        $siswaIds = [];
-        foreach ($siswasData as $s) {
-            $uId = DB::table('users')->insertGetId([
-                'username' => $s[4],
-                'name' => $s[1],
-                'email' => $s[0] . '@siswa.smatgm.sch.id',
-                'password' => $password,
-                'role' => 'siswa',
-            ]);
-            $sId = DB::table('siswa')->insertGetId([
-                'id_user' => $uId,
-                'id_kelas' => $kelasXI1,
-                'nis' => $s[0],
-                'nama_siswa' => $s[1],
-            ]);
-            $siswaIds[] = ['id' => $sId, 'tugas' => $s[2], 'kuis' => $s[3]];
+        $resolveMapel = function (string $nama) use ($mapelAlias, $mapels): Mapel {
+            $nama = trim($nama);
+            $canonical = $mapelAlias[$nama] ?? $nama;
+            if (!isset($mapels[$canonical])) {
+                throw new \RuntimeException("Mapel tidak ditemukan: {$nama}");
+            }
+            return $mapels[$canonical];
+        };
+
+        // 2) 15 Kelas (wali_kelas_id diisi setelah guru dibuat)
+        $kelasList = ['X.1','X.2','X.3','X.4','X.5','XI.1','XI.2','XI.3','XI.4','XI.5','XII.1','XII.2','XII.3','XII.4','XII.5'];
+        $kelasModels = [];
+        foreach ($kelasList as $namaKelas) {
+            [$tingkat] = explode('.', $namaKelas);
+            $kelasModels[$namaKelas] = Kelas::updateOrCreate(
+                ['nama_kelas' => $namaKelas],
+                ['tingkat' => $tingkat, 'wali_kelas_id' => null]
+            );
         }
 
-        // 7. Materi Pembelajaran & Progres Literasi
-        $mMtk = DB::table('materi')->insertGetId([
-            'id_pengampu' => $pMtk,
-            'judul' => 'Bab 1: Persamaan dan Fungsi Kuadrat',
-            'file_atau_teks' => "Persamaan kuadrat adalah persamaan polinomial berorde dua dengan bentuk umum ax² + bx + c = 0 (a ≠ 0).\n\nCara penyelesaian:\n1. Pemfaktoran\n2. Melengkapkan kuadrat sempurna\n3. Rumus ABC: x = (-b ± √(b² - 4ac)) / 2a.",
-        ]);
-        DB::table('materi')->insert([
-            'id_pengampu' => $pInfo,
-            'judul' => 'Pengenalan Basis Data Relasional & Normalisasi',
-            'file_atau_teks' => "Basis data relasional menyimpan data dalam tabel-tabel yang saling terhubung melalui Primary Key dan Foreign Key. Normalisasi 1NF-3NF mencegah duplikasi data.",
-        ]);
-        DB::table('materi')->insert([
-            'id_pengampu' => $pBindo,
-            'judul' => 'Teks Prosedur Kompleks',
-            'file_atau_teks' => "Teks prosedur berisi langkah-langkah sistematis untuk melakukan atau membuat sesuatu. Strukturnya meliputi tujuan, material, dan langkah-langkah.",
-        ]);
+        // 3) Data Guru
+        $guruData = [
+            ['kode' => '1A', 'nama' => 'Zaenudin, M.Pd.I', 'mapel' => ['Pendidikan Agama Islam dan Budi Pekerti/PAI'], 'tugas_tambahan' => 'Kepala Sekolah', 'wali_kelas' => null],
+            ['kode' => '2B', 'nama' => 'Lilik Toyibah, S.Pd', 'mapel' => ['Pendidikan Pancasila dan Kewarganegaraan/PKN'], 'tugas_tambahan' => 'Bendahara', 'wali_kelas' => null],
+            ['kode' => '13B', 'nama' => 'Jayus Sutarmono, S.Pd.I', 'mapel' => ['PKN'], 'tugas_tambahan' => null, 'wali_kelas' => 'XI.4'],
+            ['kode' => '3C', 'nama' => 'Dwi Wijayanti, S.Pd', 'mapel' => ['Bahasa Indonesia'], 'tugas_tambahan' => null, 'wali_kelas' => 'XII.1'],
+            ['kode' => '4D', 'nama' => 'Nur Wahid, S.Pd', 'mapel' => ['Matematika'], 'tugas_tambahan' => 'Wakil Kurikulum', 'wali_kelas' => 'XII.2'],
+            ['kode' => '11E+11L', 'nama' => 'Anisa Novianti, S.Pd', 'mapel' => ['Matematika Tingkat Lanjut', 'Teknik Informatika'], 'tugas_tambahan' => null, 'wali_kelas' => 'XI.1'],
+            ['kode' => '10M', 'nama' => 'Ernawati, S.Pd', 'mapel' => ['Fisika'], 'tugas_tambahan' => null, 'wali_kelas' => 'XII.3'],
+            ['kode' => '12J', 'nama' => 'Putri Nuramallia, S.Pd', 'mapel' => ['Kewirausahaan/KWU'], 'tugas_tambahan' => null, 'wali_kelas' => null],
+            ['kode' => '19N', 'nama' => 'Raisha Fauziyah, S.Si', 'mapel' => ['Kimia'], 'tugas_tambahan' => null, 'wali_kelas' => 'XI.3'],
+            ['kode' => '17J+17U', 'nama' => 'Surya Widiastuti, S.Pd', 'mapel' => ['Kewirausahaan/KWU', 'Ekonomi'], 'tugas_tambahan' => null, 'wali_kelas' => 'XII.5'],
+            ['kode' => '14O', 'nama' => 'Bagus Yudha Prasetiya, S.Pd', 'mapel' => ['Biologi'], 'tugas_tambahan' => null, 'wali_kelas' => 'X.3'],
+            ['kode' => '20S+20J', 'nama' => 'Panca Nova A., S.Sos', 'mapel' => ['Sosiologi', 'Kewirausahaan/KWU'], 'tugas_tambahan' => null, 'wali_kelas' => 'X.4'],
+            ['kode' => '5F', 'nama' => 'Guntur Ferdian Yusuf, S.Pd', 'mapel' => ['Sejarah'], 'tugas_tambahan' => null, 'wali_kelas' => null],
+            ['kode' => '6F+6G', 'nama' => 'Adi Prasetiyo, S.Pd', 'mapel' => ['Sejarah', 'Bahasa Inggris'], 'tugas_tambahan' => null, 'wali_kelas' => 'X.2'],
+            ['kode' => '7G+7H', 'nama' => 'Nur Indah Tika Haswuri, S.Pd', 'mapel' => ['Bahasa Inggris', 'Bahasa Inggris Tingkat Lanjut'], 'tugas_tambahan' => null, 'wali_kelas' => 'XII.4'],
+            ['kode' => '22I', 'nama' => 'Nia Asniati, S.Pd', 'mapel' => ['Kesenian'], 'tugas_tambahan' => 'Kepala Perpustakaan', 'wali_kelas' => null],
+            ['kode' => '18T+18R', 'nama' => 'Dessy Wiliyawati, S.Pd', 'mapel' => ['Geografi', 'Pendidikan Anti Korupsi/PAK'], 'tugas_tambahan' => null, 'wali_kelas' => 'X.5'],
+            ['kode' => '16Q+16A', 'nama' => 'Ridwan, M.Pd', 'mapel' => ['Bahasa Arab', 'Pendidikan Agama Islam dan Budi Pekerti/PAI'], 'tugas_tambahan' => 'Wakasis', 'wali_kelas' => 'X.1'],
+            ['kode' => '9K', 'nama' => 'Chrystiana Andy P, S.Pd', 'mapel' => ['PJOK'], 'tugas_tambahan' => null, 'wali_kelas' => null],
+            ['kode' => '21K+21R', 'nama' => 'Panggih Mulyanto, S.Pd', 'mapel' => ['PJOK', 'Pendidikan Anti Korupsi/PAK'], 'tugas_tambahan' => null, 'wali_kelas' => null],
+            ['kode' => '15A', 'nama' => 'Chairuj Ariantono, S.Pd.I', 'mapel' => ['Pendidikan Agama Islam dan Budi Pekerti/PAI'], 'tugas_tambahan' => null, 'wali_kelas' => 'XI.5'],
+            ['kode' => '25I+25R', 'nama' => 'Luthfi Sabrina', 'mapel' => ['Kesenian', 'Pendidikan Anti Korupsi/PAK', 'Pendidikan Pancasila dan Kewarganegaraan/PKN'], 'tugas_tambahan' => null, 'wali_kelas' => 'XI.2'],
+            ['kode' => '24L', 'nama' => 'Fitra Setiawan, S.Kom', 'mapel' => ['Teknik Informatika'], 'tugas_tambahan' => null, 'wali_kelas' => null],
+            ['kode' => '23P', 'nama' => 'Fahmi Kholirudin', 'mapel' => ['Teknik Sepeda Motor'], 'tugas_tambahan' => null, 'wali_kelas' => null],
+        ];
 
-        // Tandai siswa pertama sudah membaca materi Matematika
-        DB::table('progres_materi')->insert([
-            'id_materi' => $mMtk,
-            'id_siswa' => $siswaIds[0]['id'],
-            'status_baca' => 'sudah',
-            'waktu_baca' => now(),
-        ]);
+        $guruModels = [];
 
-        // 8. Tugas & Pengumpulan Tugas
-        $tMtk = DB::table('tugas')->insertGetId([
-            'id_pengampu' => $pMtk,
-            'judul' => 'Latihan Soal Persamaan Kuadrat',
-            'deskripsi' => 'Kerjakan 5 soal persamaan kuadrat di buku tulis lalu unggah foto/PDF hasil pekerjaan.',
-            'deadline' => now()->addDays(7),
-        ]);
+        foreach ($guruData as $g) {
+            $kode = $g['kode'];
+            $username = $this->usernameFromName($g['nama']);
+            $emailLocal = str_replace(['+', ' '], '', strtolower($kode));
+            $email = $emailLocal . '@smatgm.sch.id';
 
-        // Soal-soal tugas (diisi guru, tampil bernomor pada halaman siswa)
-        DB::table('soal_tugas')->insert([
-            ['id_tugas' => $tMtk, 'pertanyaan' => 'Tentukan akar-akar dari persamaan x² - 5x + 6 = 0 dengan cara pemfaktoran.'],
-            ['id_tugas' => $tMtk, 'pertanyaan' => 'Selesaikan persamaan 2x² + 4x - 6 = 0 menggunakan rumus ABC.'],
-            ['id_tugas' => $tMtk, 'pertanyaan' => 'Hitung nilai diskriminan dari x² + 2x + 5 = 0, lalu tentukan jenis akar-akarnya.'],
-        ]);
+            // cari user lama berdasarkan username kode (untuk migrasi data lama) atau email
+            $user = User::where('username', $username)
+                ->orWhere('email', $email)
+                ->first();
 
-        foreach ($siswaIds as $s) {
-            DB::table('pengumpulan_tugas')->insert([
-                'id_tugas' => $tMtk,
-                'id_siswa' => $s['id'],
-                'file_jawaban' => 'contoh_jawaban_siswa.pdf',
-                'nilai' => $s['tugas'],
-                'status' => 'dinilai',
-            ]);
-        }
-
-        // 9. Kuis Online & Soal Pilihan Ganda
-        $kMtk = DB::table('kuis')->insertGetId([
-            'id_pengampu' => $pMtk,
-            'judul' => 'Kuis Harian: Akar Persamaan Kuadrat',
-            'tanggal' => now(),
-        ]);
-
-        DB::table('soal_kuis')->insert([
-            [
-                'id_kuis' => $kMtk,
-                'pertanyaan' => 'Bentuk umum persamaan kuadrat adalah...',
-                'opsi_a' => 'ax + b = 0',
-                'opsi_b' => 'ax² + bx + c = 0',
-                'opsi_c' => 'ax³ + bx = 0',
-                'opsi_d' => 'a + b = c',
-                'kunci_jawaban' => 'B',
-            ],
-            [
-                'id_kuis' => $kMtk,
-                'pertanyaan' => 'Akar-akar dari x² - 5x + 6 = 0 adalah...',
-                'opsi_a' => '2 dan 3',
-                'opsi_b' => '-2 dan -3',
-                'opsi_c' => '1 dan 6',
-                'opsi_d' => '-1 dan 6',
-                'kunci_jawaban' => 'A',
-            ],
-            [
-                'id_kuis' => $kMtk,
-                'pertanyaan' => 'Nilai diskriminan (D) dirumuskan sebagai...',
-                'opsi_a' => 'b² + 4ac',
-                'opsi_b' => 'b² - 4ac',
-                'opsi_c' => '4ac - b²',
-                'opsi_d' => '2a + b',
-                'kunci_jawaban' => 'B',
-            ],
-        ]);
-
-        // 10. Hasil Kuis, Rekap Nilai & Remedial Otomatis
-        foreach ($siswaIds as $idx => $s) {
-            // Biarkan siswa ke-2 (Budi Santoso) belum mengerjakan kuis agar bisa diuji coba.
-            $sudahKuis = $idx !== 1;
-            if ($sudahKuis) {
-                DB::table('hasil_kuis')->insert([
-                    'id_kuis' => $kMtk,
-                    'id_siswa' => $s['id'],
-                    'skor_otomatis' => $s['kuis'],
+            if ($user) {
+                // pastikan username tidak bentrok dengan user lain
+                $conflict = User::where('username', $username)->where('id', '!=', $user->id)->exists();
+                $finalUsername = $conflict ? $username . '.' . strtolower(str_replace(['+', ' '], '', $kode)) : $username;
+                $user->update([
+                    'username' => $finalUsername,
+                    'name' => $g['nama'],
+                    'email' => $email,
+                    'password' => $passwordGuru,
+                    'role' => 'guru',
+                ]);
+            } else {
+                $conflict = User::where('username', $username)->exists();
+                $finalUsername = $conflict ? $username . '.' . strtolower(str_replace(['+', ' '], '', $kode)) : $username;
+                $user = User::create([
+                    'username' => $finalUsername,
+                    'name' => $g['nama'],
+                    'email' => $email,
+                    'password' => $passwordGuru,
+                    'role' => 'guru',
                 ]);
             }
 
-            // Sama dengan rumus hitungUlangRekap(): jika belum ada nilai kuis, nilai akhir = rata-rata tugas.
-            $rataKuis = $sudahKuis ? $s['kuis'] : 0;
-            $akhir = $sudahKuis ? round(($s['tugas'] + $s['kuis']) / 2, 2) : round((float) $s['tugas'], 2);
-            $status = $akhir >= 75 ? 'tuntas' : 'wajib_remedial';
+            $guru = Guru::updateOrCreate(
+                ['kode_guru' => $kode],
+                [
+                    'user_id' => $user->id,
+                    'nama' => $g['nama'],
+                    'nip' => null,
+                    'tugas_tambahan' => $g['tugas_tambahan'] ?: null,
+                ]
+            );
 
-            $rekapId = DB::table('rekap_nilai')->insertGetId([
-                'id_siswa' => $s['id'],
-                'id_pengampu' => $pMtk,
-                'rata_tugas' => $s['tugas'],
-                'rata_kuis' => $rataKuis,
-                'nilai_akhir' => $akhir,
-                'status_tuntas' => $status,
-            ]);
+            $guruModels[$kode] = $guru;
 
-            if ($status === 'wajib_remedial') {
-                DB::table('remedial')->insert([
-                    'id_rekap' => $rekapId,
-                    'tugas_remedial' => 'Kerjakan ulang soal latihan Persamaan Kuadrat dengan langkah penyelesaian lengkap.',
-                    'status' => 'ditugaskan',
-                ]);
+            // 4) Pengajaran: hanya relasi guru-mapel (kelas belum ditetapkan)
+            foreach ($g['mapel'] as $namaMapel) {
+                $mapel = $resolveMapel($namaMapel);
+                $existing = Pengajaran::where('guru_id', $guru->id)
+                    ->where('mapel_id', $mapel->id)
+                    ->whereNull('kelas_id')
+                    ->whereNull('tahun_ajaran_id')
+                    ->first();
+
+                if ($existing) {
+                    $existing->update(['kkm' => $mapel->kkm ?? 75]);
+                } else {
+                    Pengajaran::create([
+                        'guru_id' => $guru->id,
+                        'mapel_id' => $mapel->id,
+                        'kelas_id' => null,
+                        'tahun_ajaran_id' => null,
+                        'kkm' => $mapel->kkm ?? 75,
+                    ]);
+                }
             }
         }
 
-        // 11. Jalankan Seeder Data Siswa Asli (Kelas X.1-X.5, XI.1-XI.5, XII.1-XII.5)
-        $this->call(SiswaSeeder::class);
+        // 5) Set wali kelas
+        foreach ($guruData as $g) {
+            if (!empty($g['wali_kelas'])) {
+                $kelas = $kelasModels[$g['wali_kelas']] ?? null;
+                $guru = $guruModels[$g['kode']] ?? null;
+                if ($kelas && $guru) {
+                    $kelas->update(['wali_kelas_id' => $guru->id]);
+                }
+            }
+        }
+
+        // Opsional: akun admin tetap ada agar sistem bisa dikelola
+        User::updateOrCreate(
+            ['username' => 'admin'],
+            [
+                'name' => 'Admin / Guru TIK',
+                'email' => 'admin@smatgm.sch.id',
+                'password' => Hash::make('123456'),
+                'role' => 'admin',
+            ]
+        );
+
+        // Import siswa dari file absen (data mentah)
+        $this->call(SiswaAbsenSeeder::class);
+    }
+
+    private function usernameFromName(string $nama): string
+    {
+        $base = trim(explode(',', $nama)[0]); // buang gelar
+        $base = strtolower($base);
+        $base = preg_replace('/[^a-z0-9\s.]/', ' ', $base);
+        $base = preg_replace('/\s+/', '.', trim($base));
+        $base = trim($base, '.');
+        $base = preg_replace('/\.+/', '.', $base);
+        return $base ?: 'guru';
     }
 }
+

@@ -1,0 +1,357 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Guru;
+use App\Models\Kelas;
+use App\Models\Mapel;
+use App\Models\Pengajaran;
+use App\Models\Pengumuman;
+use App\Models\Siswa;
+use App\Models\TahunAjaran;
+use App\Models\User;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+
+class AdminController extends Controller
+{
+    public function dashboard(Request $request)
+    {
+        $tab = $request->query('tab', 'ringkasan');
+
+        $q = trim((string) $request->query('q', ''));
+        $filterKelasId = $request->query('kelas_id');
+
+        $siswaQuery = Siswa::with(['kelas', 'user']);
+        if ($q !== '') {
+            $siswaQuery->where(function ($w) use ($q) {
+                $w->where('nis', 'like', "%{$q}%")
+                    ->orWhere('nama', 'like', "%{$q}%")
+                    ->orWhereHas('kelas', fn ($k) => $k->where('nama_kelas', 'like', "%{$q}%"));
+            });
+        }
+        if ($filterKelasId) {
+            $siswaQuery->where('kelas_id', $filterKelasId);
+        }
+
+        $urutanTingkat = ['X' => 1, 'XI' => 2, 'XII' => 3];
+        $siswas = $siswaQuery->get()->sort(function ($a, $b) use ($urutanTingkat) {
+            $ta = $urutanTingkat[$a->kelas->tingkat ?? ''] ?? 99;
+            $tb = $urutanTingkat[$b->kelas->tingkat ?? ''] ?? 99;
+            if ($ta !== $tb) {
+                return $ta <=> $tb;
+            }
+
+            $nomorA = (int) (explode('.', $a->kelas->nama_kelas ?? '')[1] ?? 0);
+            $nomorB = (int) (explode('.', $b->kelas->nama_kelas ?? '')[1] ?? 0);
+            if ($nomorA !== $nomorB) {
+                return $nomorA <=> $nomorB;
+            }
+
+            return strcasecmp($a->nama, $b->nama) ?: strcasecmp($a->nis, $b->nis);
+        })->values();
+
+        return view('admin.dashboard', [
+            'tab' => $tab,
+            'totalGuru' => Guru::count(),
+            'totalSiswa' => Siswa::count(),
+            'totalKelas' => Kelas::count(),
+            'totalMapel' => Mapel::count(),
+            'tahunAjarans' => TahunAjaran::orderByDesc('tahun')->orderBy('semester')->get(),
+            'gurus' => Guru::with('user')->orderBy('kode_guru')->get(),
+            'kelass' => Kelas::with('waliKelas')->orderBy('nama_kelas')->get(),
+            'siswas' => $siswas,
+            'q' => $q,
+            'filterKelasId' => $filterKelasId,
+            'mapels' => Mapel::orderBy('id')->get(),
+            'pengajarans' => Pengajaran::with(['guru', 'mapel', 'kelas', 'tahunAjaran'])->get(),
+            'users' => User::orderBy('role')->orderBy('name')->get(),
+            'pengumumans' => Pengumuman::with(['user', 'kelas'])->latest()->get(),
+        ]);
+    }
+
+    // ==================== TAHUN AJARAN ====================
+    public function storeTahunAjaran(Request $request)
+    {
+        $data = $request->validate([
+            'tahun' => ['required', 'string', 'max:20'],
+            'semester' => ['required', 'in:Ganjil,Genap'],
+        ]);
+
+        TahunAjaran::firstOrCreate($data);
+        return back()->with('success', 'Tahun ajaran berhasil ditambahkan.');
+    }
+
+    public function aktifkanTahunAjaran(TahunAjaran $tahunAjaran)
+    {
+        TahunAjaran::query()->update(['is_active' => false]);
+        $tahunAjaran->update(['is_active' => true]);
+        return back()->with('success', "Periode {$tahunAjaran->tahun} ({$tahunAjaran->semester}) diaktifkan.");
+    }
+
+    public function destroyTahunAjaran(TahunAjaran $tahunAjaran)
+    {
+        $tahunAjaran->delete();
+        return back()->with('success', 'Tahun ajaran dihapus.');
+    }
+
+    // ==================== GURU ====================
+    public function storeGuru(Request $request)
+    {
+        $data = $request->validate([
+            'kode_guru' => ['required', 'string', 'max:20', 'unique:guru,kode_guru'],
+            'nama' => ['required', 'string', 'max:100'],
+            'nip' => ['nullable', 'string', 'max:30'],
+        ]);
+
+        $username = $this->usernameFromName($data['nama']);
+        $base = $username;
+        $i = 2;
+        while (User::where('username', $username)->exists()) {
+            $username = $base . $i;
+            $i++;
+        }
+
+        DB::transaction(function () use ($data, $username) {
+            $user = User::create([
+                'username' => $username,
+                'name' => $data['nama'],
+                'email' => str_replace(['+', ' '], '', strtolower($data['kode_guru'])) . '@smatgm.sch.id',
+                'password' => Hash::make('123456'),
+                'role' => 'guru',
+            ]);
+            Guru::create([
+                'user_id' => $user->id,
+                'kode_guru' => $data['kode_guru'],
+                'nama' => $data['nama'],
+                'nip' => $data['nip'] ?? null,
+            ]);
+        });
+
+        return back()->with('success', "Data guru berhasil ditambahkan (username: {$username}, password default: 123456).");
+    }
+
+    private function usernameFromName(string $nama): string
+    {
+        $base = trim(explode(',', $nama)[0]);
+        $base = strtolower($base);
+        $base = preg_replace('/[^a-z0-9\s.]/', ' ', $base);
+        $base = preg_replace('/\s+/', '.', trim($base));
+        $base = trim($base, '.');
+        $base = preg_replace('/\.+/', '.', $base);
+        return $base ?: 'guru';
+    }
+
+    public function destroyGuru(Guru $guru)
+    {
+        $guru->user()->delete();
+        return back()->with('success', 'Data guru berhasil dihapus.');
+    }
+
+    // ==================== SISWA ====================
+    public function storeSiswa(Request $request)
+    {
+        $data = $request->validate([
+            'nis' => ['required', 'string', 'max:30', 'unique:siswa,nis', 'unique:users,username'],
+            'nama' => ['required', 'string', 'max:100'],
+            'kelas_id' => ['required', 'exists:kelas,id'],
+            'jenis_kelamin' => ['required', 'in:L,P'],
+        ]);
+
+        DB::transaction(function () use ($data) {
+            $user = User::create([
+                'username' => $data['nis'],
+                'name' => $data['nama'],
+                'email' => strtolower($data['nis']) . '@siswa.smatgm.sch.id',
+                'password' => Hash::make('123456'),
+                'role' => 'siswa',
+            ]);
+            Siswa::create([
+                'user_id' => $user->id,
+                'kelas_id' => $data['kelas_id'],
+                'nis' => $data['nis'],
+                'nama' => $data['nama'],
+                'jenis_kelamin' => $data['jenis_kelamin'],
+            ]);
+        });
+
+        return back()->with('success', 'Data siswa berhasil ditambahkan (password default: 123456).');
+    }
+
+    public function destroySiswa(Siswa $siswa)
+    {
+        $siswa->user()->delete();
+        return back()->with('success', 'Data siswa berhasil dihapus.');
+    }
+
+    // ==================== KELAS & WALI KELAS ====================
+    public function storeKelas(Request $request)
+    {
+        $data = $request->validate([
+            'nama_kelas' => ['required', 'string', 'max:20', 'unique:kelas,nama_kelas'],
+            'tingkat' => ['required', 'in:X,XI,XII'],
+            'wali_kelas_id' => ['nullable', 'exists:guru,id'],
+        ]);
+
+        Kelas::create($data);
+        return back()->with('success', 'Kelas berhasil ditambahkan.');
+    }
+
+    public function updateWaliKelas(Request $request, Kelas $kelas)
+    {
+        $data = $request->validate([
+            'wali_kelas_id' => ['nullable', 'exists:guru,id'],
+        ]);
+
+        $kelas->update($data);
+        return back()->with('success', "Wali kelas {$kelas->nama_kelas} diperbarui.");
+    }
+
+    public function destroyKelas(Kelas $kelas)
+    {
+        $kelas->delete();
+        return back()->with('success', 'Kelas dihapus.');
+    }
+
+    // ==================== MAPEL ====================
+    public function storeMapel(Request $request)
+    {
+        $data = $request->validate([
+            'nama_mapel' => ['required', 'string', 'max:100', 'unique:mapel,nama_mapel'],
+            'kkm' => ['required', 'integer', 'min:0', 'max:100'],
+        ]);
+
+        Mapel::create($data);
+        return back()->with('success', 'Mata pelajaran berhasil ditambahkan.');
+    }
+
+    public function updateMapel(Request $request, Mapel $mapel)
+    {
+        $data = $request->validate(['kkm' => ['required', 'integer', 'min:0', 'max:100']]);
+        $mapel->update($data);
+        return back()->with('success', "KKM {$mapel->nama_mapel} diperbarui.");
+    }
+
+    // ==================== PENGAJARAN (GURU-MAPEL-KELAS) ====================
+    public function storePengajaran(Request $request)
+    {
+        $data = $request->validate([
+            'guru_id' => ['required', 'exists:guru,id'],
+            'mapel_id' => ['required', 'exists:mapel,id'],
+            'kelas_id' => ['required', 'exists:kelas,id'],
+            'tahun_ajaran_id' => ['nullable', 'exists:tahun_ajaran,id'],
+            'kkm' => ['required', 'integer', 'min:0', 'max:100'],
+        ]);
+
+        if (empty($data['tahun_ajaran_id'])) {
+            $data['tahun_ajaran_id'] = \App\Models\TahunAjaran::where('is_active', true)->value('id');
+        }
+
+        Pengajaran::updateOrCreate(
+            [
+                'guru_id' => $data['guru_id'],
+                'mapel_id' => $data['mapel_id'],
+                'kelas_id' => $data['kelas_id'],
+                'tahun_ajaran_id' => $data['tahun_ajaran_id'],
+            ],
+            ['kkm' => $data['kkm']]
+        );
+
+        return back()->with('success', 'Pembagian mengajar berhasil disimpan.');
+    }
+
+    public function destroyPengajaran(Pengajaran $pengajaran)
+    {
+        $pengajaran->delete();
+        return back()->with('success', 'Data pengajaran dihapus.');
+    }
+
+    // ==================== RESET PASSWORD ====================
+    public function resetPassword(User $user)
+    {
+        $user->update(['password' => Hash::make('123456')]);
+        return back()->with('success', "Password {$user->name} direset menjadi 123456.");
+    }
+
+    // ==================== KENAIKAN KELAS MASSAL ====================
+    public function kenaikanKelas(Request $request)
+    {
+        $data = $request->validate([
+            'kelas_asal_id' => ['required', 'exists:kelas,id'],
+            'kelas_tujuan_id' => ['required', 'exists:kelas,id', 'different:kelas_asal_id'],
+        ]);
+
+        $jumlah = Siswa::where('kelas_id', $data['kelas_asal_id'])
+            ->update(['kelas_id' => $data['kelas_tujuan_id']]);
+
+        return back()->with('success', "{$jumlah} siswa berhasil dipindahkan ke kelas tujuan.");
+    }
+
+    // ==================== IMPOR DATA SISWA (CSV/EXCEL) ====================
+    public function importSiswa(Request $request)
+    {
+        $request->validate([
+            'file_csv' => ['required', 'file', 'mimes:csv,txt', 'max:5120'],
+        ]);
+
+        $handle = fopen($request->file('file_csv')->getRealPath(), 'r');
+        $header = fgetcsv($handle);
+        $count = 0;
+
+        while (($row = fgetcsv($handle)) !== false) {
+            if (count($row) < 4) {
+                continue;
+            }
+            [$nis, $nama, $namaKelas, $jk] = array_map('trim', $row);
+            $kelas = Kelas::where('nama_kelas', $namaKelas)->first();
+            if (!$kelas || User::where('username', $nis)->exists()) {
+                continue;
+            }
+
+            $u = User::create([
+                'username' => $nis,
+                'name' => $nama,
+                'email' => strtolower($nis) . '@siswa.smatgm.sch.id',
+                'password' => Hash::make('123456'),
+                'role' => 'siswa',
+            ]);
+            Siswa::create([
+                'user_id' => $u->id,
+                'kelas_id' => $kelas->id,
+                'nis' => $nis,
+                'nama' => $nama,
+                'jenis_kelamin' => in_array($jk, ['L', 'P']) ? $jk : 'L',
+            ]);
+            $count++;
+        }
+        fclose($handle);
+
+        return back()->with('success', "{$count} data siswa berhasil diimpor.");
+    }
+
+    // ==================== PENGUMUMAN ====================
+    public function storePengumuman(Request $request)
+    {
+        $data = $request->validate([
+            'judul' => ['required', 'string', 'max:150'],
+            'isi' => ['required', 'string'],
+            'kelas_id' => ['nullable', 'exists:kelas,id'],
+        ]);
+
+        Pengumuman::create([
+            'user_id' => auth()->id(),
+            'kelas_id' => $data['kelas_id'] ?? null,
+            'judul' => $data['judul'],
+            'isi' => $data['isi'],
+        ]);
+
+        return redirect()->route('admin.dashboard', ['tab' => 'pengumuman'])->with('success', 'Pengumuman berhasil dipublikasikan.');
+    }
+
+    public function destroyPengumuman(Pengumuman $pengumuman)
+    {
+        $pengumuman->delete();
+        return redirect()->route('admin.dashboard', ['tab' => 'pengumuman'])->with('success', 'Pengumuman dihapus.');
+    }
+}
