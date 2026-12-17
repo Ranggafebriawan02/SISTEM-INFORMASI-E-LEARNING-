@@ -1,4 +1,10 @@
 <?php
 
-// Entrypoint Vercel Serverless untuk Laravel 12
+// Pastikan direktori cache & compiled views di /tmp tersedia pada environment serverless Vercel
+foreach (['/tmp/views', '/tmp/cache', '/tmp/sessions'] as $dir) {
+    if (!is_dir($dir)) {
+        mkdir($dir, 0777, true);
+    }
+}
+
 require __DIR__ . '/../public/index.php';
