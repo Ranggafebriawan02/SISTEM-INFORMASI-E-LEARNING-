@@ -2,420 +2,157 @@
 <html lang="id">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" content="#1d4ed8" />
-  <title>E-Learning SMA Taruna Gajah Mada Metro</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SPADA SMA Taruna Gajah Mada Metro — E-Learning</title>
   <script src="https://cdn.tailwindcss.com"></script>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <style>
-    html { -webkit-text-size-adjust: 100%; }
-    body {
-      font-family: 'Inter', sans-serif;
-      -webkit-tap-highlight-color: transparent;
-      min-height: 100dvh;
-    }
-    @supports not (min-height: 100dvh) {
-      body { min-height: 100vh; }
-    }
+    body { font-family: 'Inter', sans-serif; }
   </style>
 </head>
-<body class="bg-slate-100 text-slate-800 antialiased">
+<body class="bg-[#f4f6f9] text-slate-800 min-h-screen flex flex-col">
 
-  <!-- ==================== HALAMAN LOGIN ==================== -->
-  <div id="login-view" class="min-h-screen flex items-center justify-center px-4 py-8 sm:px-6">
-    <div class="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-lg sm:p-8">
-      <div class="mb-6 text-center">
-        <div class="mx-auto mb-3 flex h-16 w-16 items-center justify-center rounded-2xl bg-blue-600 text-2xl font-bold text-white shadow">
-          TGM
+  <!-- ==================== HALAMAN LOGIN SPADA ==================== -->
+  <div id="login-view" class="min-h-screen flex items-center justify-center p-4 bg-gradient-to-br from-[#0d3b66] via-[#144d82] to-[#0a2a4a]">
+    <div class="w-full max-w-4xl bg-white rounded-2xl shadow-2xl overflow-hidden grid grid-cols-1 md:grid-cols-2 border border-slate-200">
+      <div class="bg-[#0d3b66] text-white p-7 sm:p-9 flex flex-col justify-between">
+        <div class="space-y-4">
+          <div class="flex items-center gap-3.5">
+            <div class="w-12 h-12 bg-white text-[#0d3b66] rounded-xl flex items-center justify-center font-extrabold text-lg">TGM</div>
+            <div>
+              <span class="text-[11px] uppercase tracking-widest text-amber-300 font-bold">SPADA E-Learning</span>
+              <h1 class="text-lg font-extrabold leading-snug">SMA TARUNA GAJAH MADA METRO</h1>
+            </div>
+          </div>
+          <p class="text-xs sm:text-sm text-blue-100 leading-relaxed border-t border-white/15 pt-4">
+            Sistem Pembelajaran Daring Terpadu untuk Admin, Guru, Wali Kelas, dan Siswa.
+          </p>
         </div>
-        <h1 class="text-lg font-bold text-slate-900 sm:text-xl">E-Learning SMA Taruna Gajah Mada</h1>
-        <p class="mt-1 text-sm text-slate-500">Kota Metro, Lampung</p>
+        <p class="text-[11px] text-blue-200/80 mt-6">© 2026 SMA Taruna Gajah Mada Metro</p>
       </div>
 
-      <form onsubmit="handleLogin(event)" class="space-y-4">
-        <div>
-          <label for="login-role" class="mb-1 block text-sm font-medium text-slate-700">Masuk Sebagai</label>
-          <select id="login-role" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
-            <option value="siswa">Siswa (Akses HP / Mobile)</option>
-            <option value="guru">Guru (Mobile &amp; Desktop)</option>
-            <option value="admin">Admin / Guru TIK</option>
-          </select>
+      <div class="p-7 sm:p-9 flex flex-col justify-center bg-white">
+        <h2 class="text-xl font-bold text-slate-900">Masuk ke Sistem</h2>
+        <p class="text-xs text-slate-500 mt-1 mb-4">Gunakan Username, NIS, atau Kode Guru.</p>
+
+        <p class="text-xs text-slate-500 mb-1.5">Login cepat:</p>
+        <div class="grid grid-cols-3 gap-2 mb-4">
+          <button type="button" onclick="quickFill('admin')" class="border border-slate-300 hover:bg-slate-50 rounded-lg py-1.5 text-xs font-semibold">Admin</button>
+          <button type="button" onclick="quickFill('guru matematika')" class="border border-slate-300 hover:bg-slate-50 rounded-lg py-1.5 text-xs font-semibold">Guru</button>
+          <button type="button" onclick="quickFill('siswa')" class="border border-slate-300 hover:bg-slate-50 rounded-lg py-1.5 text-xs font-semibold">Siswa</button>
         </div>
-        <div>
-          <label for="login-username" class="mb-1 block text-sm font-medium text-slate-700">Username / NIS / Kode Guru</label>
-          <input type="text" id="login-username" value="siswa01" required
-            class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
-        </div>
-        <div>
-          <label for="login-password" class="mb-1 block text-sm font-medium text-slate-700">Password</label>
-          <input type="password" id="login-password" value="123456" required
-            class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
-        </div>
-        <button type="submit"
-          class="w-full rounded-xl bg-blue-600 py-2.5 font-semibold text-white shadow-sm transition hover:bg-blue-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2">
-          Masuk ke Sistem
-        </button>
-      </form>
-      <p class="mt-5 text-center text-xs text-slate-400">
-        Prototipe UI — Metode RAD (Laravel + MySQL)
-      </p>
+
+        <form onsubmit="handleLogin(event)" class="space-y-4">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Username / NIS / Kode Guru</label>
+            <input type="text" id="login-username" value="admin" required
+              class="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#0d3b66]" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Kata Sandi</label>
+            <input type="password" value="123456" required
+              class="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#0d3b66]" />
+          </div>
+          <button type="submit" class="w-full bg-[#0d3b66] hover:bg-[#144d82] text-white font-bold py-2.5 rounded-lg transition">
+            Masuk
+          </button>
+        </form>
+      </div>
     </div>
   </div>
 
-  <!-- ==================== APP SHELL (SETELAH LOGIN) ==================== -->
-  <div id="app-view" class="hidden min-h-screen flex-col">
-    <!-- Top Navbar -->
-    <header class="sticky top-0 z-30 bg-blue-700 text-white shadow-md">
-      <div class="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
-        <div class="flex min-w-0 items-center gap-3">
-          <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white text-sm font-bold text-blue-700">
-            TGM
-          </div>
-          <div class="min-w-0">
-            <h2 class="truncate text-sm font-bold leading-tight sm:text-base">E-Learning SMA TGM Metro</h2>
-            <p id="user-badge" class="truncate text-xs text-blue-100">Siswa • Kelas XI.1</p>
+  <!-- ==================== APP SHELL SPADA ==================== -->
+  <div id="app-view" class="hidden min-h-screen flex flex-col">
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-40 shadow-sm">
+      <div class="max-w-7xl mx-auto px-4 h-16 flex items-center justify-between gap-4">
+        <div class="flex items-center gap-2.5">
+          <div class="w-9 h-9 bg-[#0d3b66] text-amber-300 rounded-lg flex items-center justify-center font-extrabold text-sm">TGM</div>
+          <div>
+            <span class="font-extrabold text-sm text-[#0d3b66] block leading-none">SPADA SMA TGM</span>
+            <span class="text-[11px] text-slate-500">SMA Taruna Gajah Mada Metro</span>
           </div>
         </div>
-        <button onclick="logout()"
-          class="min-h-[36px] shrink-0 rounded-lg bg-blue-800 px-3 py-1.5 text-xs transition hover:bg-blue-900 sm:text-sm">
-          Keluar
-        </button>
+        <div class="flex items-center gap-3">
+          <span id="user-badge" class="text-xs font-semibold text-slate-700"></span>
+          <button onclick="logout()" class="text-xs bg-red-50 hover:bg-red-100 text-red-700 font-semibold px-3 py-1.5 rounded-lg border border-red-200">
+            Keluar
+          </button>
+        </div>
       </div>
     </header>
 
-    <!-- Main Content -->
-    <main class="mx-auto w-full max-w-7xl flex-1 px-4 py-4 sm:px-6 sm:py-6 lg:px-8">
-
-      <!-- ========== DASHBOARD SISWA (MOBILE-FIRST) ========== -->
-      <section id="siswa-dashboard" class="hidden space-y-5 sm:space-y-6">
-        <!-- Notifikasi Remedial -->
-        <div class="flex items-start gap-3 rounded-2xl border border-amber-300 bg-amber-50 p-4">
-          <span class="text-xl text-amber-600">⚠️</span>
-          <div class="min-w-0">
-            <h3 class="text-sm font-semibold text-amber-900">Pengingat Remedial</h3>
-            <p class="mt-0.5 text-xs text-amber-800 sm:text-sm">
-              Anda memiliki <strong>1 tugas remedial</strong> pada mata pelajaran <strong>Matematika</strong> (Nilai: 68, KKM: 75). Segera kerjakan sebelum 20 November 2026.
-            </p>
+    <main class="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6">
+      <div id="siswa-dashboard" class="hidden space-y-5">
+        <div class="bg-white rounded-xl border p-4 shadow-sm">
+          <h3 class="font-bold text-slate-900">Dashboard Siswa — Kelas XI.1</h3>
+          <p class="text-xs text-slate-500">5 Mata Pelajaran: Bahasa Indonesia, Bahasa Inggris, Matematika, Kimia, Informatika.</p>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div class="bg-white rounded-xl p-4 border shadow-sm">
+            <span class="text-xs font-semibold px-2.5 py-1 bg-blue-50 text-[#0d3b66] rounded-full">Matematika</span>
+            <h4 class="font-bold mt-2">Nur Wahid, S.Pd</h4>
+            <p class="text-xs text-slate-500 mt-1">KKM: 75 • TA 2026/2027 (Ganjil)</p>
+          </div>
+          <div class="bg-white rounded-xl p-4 border shadow-sm">
+            <span class="text-xs font-semibold px-2.5 py-1 bg-blue-50 text-[#0d3b66] rounded-full">Informatika</span>
+            <h4 class="font-bold mt-2">Anisa Novianti, S.Pd</h4>
+            <p class="text-xs text-slate-500 mt-1">KKM: 75 • TA 2026/2027 (Ganjil)</p>
+          </div>
+          <div class="bg-white rounded-xl p-4 border shadow-sm">
+            <span class="text-xs font-semibold px-2.5 py-1 bg-blue-50 text-[#0d3b66] rounded-full">Kimia</span>
+            <h4 class="font-bold mt-2">Raisha Fauziyah, S.Si</h4>
+            <p class="text-xs text-slate-500 mt-1">KKM: 75 • TA 2026/2027 (Ganjil)</p>
           </div>
         </div>
+      </div>
 
-        <!-- 5 Mata Pelajaran (Sesuai Batasan Masalah Bab I) -->
-        <div>
-          <div class="mb-3 flex flex-wrap items-end justify-between gap-2">
-            <h3 class="text-base font-bold text-slate-800 sm:text-lg">Mata Pelajaran Anda (5 Mapel Inti)</h3>
-            <span class="text-xs text-slate-500">Semester Ganjil 2026/2027</span>
-          </div>
-
-          <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-3">
-            <div class="flex h-full flex-col rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition hover:border-blue-400">
-              <div class="flex items-start justify-between gap-2">
-                <span class="max-w-[65%] truncate rounded-full bg-blue-100 px-2.5 py-1 text-xs font-semibold text-blue-700">Bahasa Indonesia</span>
-                <span class="shrink-0 text-xs text-slate-400">Kode: 3C</span>
-              </div>
-              <h4 class="mt-3 font-bold text-slate-800">Dwi Wijayanti, S.Pd</h4>
-              <p class="mt-1 text-xs text-slate-500">3 Materi • 1 Tugas Aktif • 1 Kuis</p>
-              <div class="mt-4 flex flex-wrap gap-2 pt-1">
-                <button onclick="alert('Membuka Materi Bahasa Indonesia...')" class="min-h-[40px] flex-1 basis-28 rounded-lg bg-slate-100 px-3 py-2 text-xs font-medium transition hover:bg-slate-200">Materi</button>
-                <button onclick="alert('Membuka Form Upload Tugas...')" class="min-h-[40px] flex-1 basis-28 rounded-lg bg-blue-600 px-3 py-2 text-xs font-medium text-white transition hover:bg-blue-700">Tugas</button>
-              </div>
-            </div>
-
-            <div class="flex h-full flex-col rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition hover:border-blue-400">
-              <div class="flex items-start justify-between gap-2">
-                <span class="max-w-[65%] truncate rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-700">Bahasa Inggris</span>
-                <span class="shrink-0 text-xs text-slate-400">Kode: 7G</span>
-              </div>
-              <h4 class="mt-3 font-bold text-slate-800">Nur Indah Tika Haswuri, S.Pd</h4>
-              <p class="mt-1 text-xs text-slate-500">4 Materi • 0 Tugas Aktif • 1 Kuis</p>
-              <div class="mt-4 flex flex-wrap gap-2 pt-1">
-                <button onclick="alert('Membuka Materi Bahasa Inggris...')" class="min-h-[40px] flex-1 basis-28 rounded-lg bg-slate-100 px-3 py-2 text-xs font-medium transition hover:bg-slate-200">Materi</button>
-                <button onclick="alert('Membuka Kuis Online...')" class="min-h-[40px] flex-1 basis-28 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-medium text-white transition hover:bg-emerald-700">Kuis</button>
-              </div>
-            </div>
-
-            <div class="flex h-full flex-col rounded-2xl border border-red-200 bg-white p-4 shadow-sm transition hover:border-red-400">
-              <div class="flex items-start justify-between gap-2">
-                <span class="max-w-[65%] truncate rounded-full bg-red-100 px-2.5 py-1 text-xs font-semibold text-red-700">Matematika</span>
-                <span class="shrink-0 text-xs font-semibold text-red-600">Wajib Remedial</span>
-              </div>
-              <h4 class="mt-3 font-bold text-slate-800">Nur Wahid, S.Pd</h4>
-              <p class="mt-1 text-xs text-slate-500">Nilai Akhir: 68 (KKM 75)</p>
-              <div class="mt-4 flex flex-wrap gap-2 pt-1">
-                <button onclick="alert('Membuka Materi Matematika...')" class="min-h-[40px] flex-1 basis-28 rounded-lg bg-slate-100 px-3 py-2 text-xs font-medium transition hover:bg-slate-200">Materi</button>
-                <button onclick="alert('Membuka Tugas Remedial Matematika...')" class="min-h-[40px] flex-1 basis-28 rounded-lg bg-red-600 px-3 py-2 text-xs font-medium text-white transition hover:bg-red-700">Kerjakan Remedial</button>
-              </div>
-            </div>
-
-            <div class="flex h-full flex-col rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition hover:border-blue-400">
-              <div class="flex items-start justify-between gap-2">
-                <span class="max-w-[65%] truncate rounded-full bg-purple-100 px-2.5 py-1 text-xs font-semibold text-purple-700">Kimia</span>
-                <span class="shrink-0 text-xs text-slate-400">Kode: 19N</span>
-              </div>
-              <h4 class="mt-3 font-bold text-slate-800">Raisha Fauziyah, S.Si</h4>
-              <p class="mt-1 text-xs text-slate-500">2 Materi • 1 Tugas Aktif</p>
-              <div class="mt-4 flex flex-wrap gap-2 pt-1">
-                <button onclick="alert('Membuka Materi Kimia...')" class="min-h-[40px] flex-1 basis-28 rounded-lg bg-slate-100 px-3 py-2 text-xs font-medium transition hover:bg-slate-200">Materi</button>
-                <button onclick="alert('Membuka Form Upload Tugas...')" class="min-h-[40px] flex-1 basis-28 rounded-lg bg-blue-600 px-3 py-2 text-xs font-medium text-white transition hover:bg-blue-700">Tugas</button>
-              </div>
-            </div>
-
-            <div class="flex h-full flex-col rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition hover:border-blue-400">
-              <div class="flex items-start justify-between gap-2">
-                <span class="max-w-[65%] truncate rounded-full bg-indigo-100 px-2.5 py-1 text-xs font-semibold text-indigo-700">Informatika</span>
-                <span class="shrink-0 text-xs text-slate-400">Kode: 11L</span>
-              </div>
-              <h4 class="mt-3 font-bold text-slate-800">Anisa Novianti, S.Pd</h4>
-              <p class="mt-1 text-xs text-slate-500">5 Materi • 1 Kuis Aktif</p>
-              <div class="mt-4 flex flex-wrap gap-2 pt-1">
-                <button onclick="alert('Membuka Materi Informatika...')" class="min-h-[40px] flex-1 basis-28 rounded-lg bg-slate-100 px-3 py-2 text-xs font-medium transition hover:bg-slate-200">Materi</button>
-                <button onclick="alert('Membuka Kuis Informatika...')" class="min-h-[40px] flex-1 basis-28 rounded-lg bg-indigo-600 px-3 py-2 text-xs font-medium text-white transition hover:bg-indigo-700">Kuis</button>
-              </div>
-            </div>
-          </div>
+      <div id="guru-dashboard" class="hidden space-y-5">
+        <div class="bg-white rounded-xl border p-4 shadow-sm">
+          <h3 class="font-bold text-slate-900">Dashboard Guru — Materi, Tugas & Penilaian</h3>
+          <p class="text-xs text-slate-500">Matematika • Kelas XI.1</p>
         </div>
-      </section>
+      </div>
 
-      <!-- ========== DASHBOARD GURU (RESPONSIF MOBILE & DESKTOP) ========== -->
-      <section id="guru-dashboard" class="hidden space-y-5 sm:space-y-6">
-        <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div class="min-w-0">
-            <h3 class="text-lg font-bold text-slate-900 sm:text-xl">Dashboard Guru — Rekap Nilai &amp; Remedial</h3>
-            <p class="text-xs text-slate-500 sm:text-sm">Otomatisasi rekap nilai tugas, kuis, dan pemantauan remedial siswa.</p>
-          </div>
-          <div class="grid grid-cols-1 gap-2 sm:flex sm:flex-wrap">
-            <button onclick="alert('Form Upload Materi & Tugas Baru')" class="min-h-[40px] rounded-xl bg-blue-600 px-4 py-2 text-xs font-medium text-white transition hover:bg-blue-700 sm:text-sm">+ Materi / Tugas</button>
-            <button onclick="alert('Mengunduh Rekap Nilai ke Excel (.xlsx)...')" class="min-h-[40px] rounded-xl bg-emerald-600 px-4 py-2 text-xs font-medium text-white transition hover:bg-emerald-700 sm:text-sm">Ekspor Excel</button>
-          </div>
-        </div>
-
-        <!-- Ringkasan Statistik -->
-        <div class="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-          <div class="rounded-2xl border border-slate-200 bg-white p-4">
-            <p class="text-xs text-slate-500">Total Siswa Diajar</p>
-            <p class="mt-1 text-lg font-bold text-slate-800 sm:text-xl">112</p>
-          </div>
-          <div class="rounded-2xl border border-slate-200 bg-white p-4">
-            <p class="text-xs text-slate-500">Tugas Terkumpul</p>
-            <p class="mt-1 text-lg font-bold text-blue-600 sm:text-xl">98%</p>
-          </div>
-          <div class="rounded-2xl border border-slate-200 bg-white p-4">
-            <p class="text-xs text-slate-500">Siswa Tuntas</p>
-            <p id="stat-tuntas" class="mt-1 text-lg font-bold text-emerald-600 sm:text-xl">2</p>
-          </div>
-          <div class="rounded-2xl border border-slate-200 bg-white p-4">
-            <p class="text-xs text-slate-500">Wajib Remedial</p>
-            <p id="stat-remedial" class="mt-1 text-lg font-bold text-red-600 sm:text-xl">1</p>
-          </div>
-        </div>
-
-        <!-- Tabel Rekap Nilai (Desktop) & Kartu (Mobile/Tablet) -->
-        <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-          <div class="flex flex-col gap-3 border-b border-slate-200 p-4 sm:flex-row sm:items-center sm:justify-between">
-            <h4 class="text-sm font-bold text-slate-800 sm:text-base">Rekap Nilai Kelas XI.1 — Matematika</h4>
-            <div class="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
-              <label class="flex items-center gap-1.5 rounded-lg bg-slate-100 px-2.5 py-1.5 text-xs font-medium text-slate-600">
-                KKM:
-                <input id="input-kkm" type="number" min="0" max="100" value="75" inputmode="numeric" oninput="renderRekap()"
-                  class="w-14 rounded border border-slate-300 bg-white px-1 py-0.5 text-center text-xs font-bold text-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500" />
-              </label>
-              <select id="filter-status" onchange="renderRekap()" aria-label="Filter status nilai"
-                class="min-h-[36px] w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs sm:w-auto">
-                <option value="semua">Semua Status</option>
-                <option value="tuntas">Tuntas</option>
-                <option value="remedial">Wajib Remedial</option>
-              </select>
-            </div>
-          </div>
-
-          <!-- Desktop: tabel penuh -->
-          <div class="hidden overflow-x-auto lg:block">
-            <table class="w-full text-left text-sm">
-              <thead class="border-b border-slate-200 bg-slate-50 text-slate-600">
-                <tr>
-                  <th class="px-4 py-3 font-semibold">NIS</th>
-                  <th class="px-4 py-3 font-semibold">Nama Siswa</th>
-                  <th class="px-4 py-3 text-center font-semibold">Tugas</th>
-                  <th class="px-4 py-3 text-center font-semibold">Kuis</th>
-                  <th class="px-4 py-3 text-center font-semibold">Nilai Akhir</th>
-                  <th class="px-4 py-3 text-center font-semibold">Status</th>
-                  <th class="px-4 py-3 text-center font-semibold">Aksi</th>
-                </tr>
-              </thead>
-              <tbody id="rekap-tbody" class="divide-y divide-slate-100"></tbody>
-            </table>
-          </div>
-
-          <!-- Mobile/Tablet: kartu -->
-          <div id="rekap-cards" class="grid grid-cols-1 gap-3 p-3 sm:grid-cols-2 lg:hidden"></div>
-        </div>
-      </section>
-
-      <!-- ========== DASHBOARD ADMIN / GURU TIK ========== -->
-      <section id="admin-dashboard" class="hidden space-y-5 sm:space-y-6">
-        <div>
-          <h3 class="text-lg font-bold text-slate-900 sm:text-xl">Dashboard Admin / Guru TIK</h3>
-          <p class="text-xs text-slate-500 sm:text-sm">Pengelolaan data master SMA Taruna Gajah Mada Metro.</p>
-        </div>
-        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3">
-          <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-            <p class="text-xs text-slate-500">Total Tenaga Pendidik</p>
-            <p class="mt-1 text-xl font-bold text-blue-600 sm:text-2xl">24 Guru</p>
-            <button onclick="alert('Kelola Data 24 Guru')" class="mt-3 text-xs font-semibold text-blue-600 hover:underline">Kelola Data Guru →</button>
-          </div>
-          <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-            <p class="text-xs text-slate-500">Total Siswa Aktif</p>
-            <p class="mt-1 text-xl font-bold text-emerald-600 sm:text-2xl">337 Siswa</p>
-            <button onclick="alert('Kelola Data 337 Siswa (Kelas X, XI, XII)')" class="mt-3 text-xs font-semibold text-emerald-600 hover:underline">Kelola Data Siswa →</button>
-          </div>
-          <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-            <p class="text-xs text-slate-500">Mata Pelajaran</p>
-            <p class="mt-1 text-xl font-bold text-purple-600 sm:text-2xl">22 Mapel <span class="text-xs font-normal text-slate-400">(5 Fokus)</span></p>
-            <button onclick="alert('Kelola Data Mata Pelajaran & KKM')" class="mt-3 text-xs font-semibold text-purple-600 hover:underline">Kelola Mapel →</button>
-          </div>
-        </div>
-      </section>
-
+      <div id="admin-dashboard" class="hidden grid grid-cols-2 sm:grid-cols-4 gap-4">
+        <div class="bg-white p-4 rounded-xl border shadow-sm"><p class="text-xs text-slate-500">Total Guru</p><p class="text-2xl font-bold text-[#0d3b66]">24</p></div>
+        <div class="bg-white p-4 rounded-xl border shadow-sm"><p class="text-xs text-slate-500">Total Siswa</p><p class="text-2xl font-bold text-emerald-600">330</p></div>
+        <div class="bg-white p-4 rounded-xl border shadow-sm"><p class="text-xs text-slate-500">Total Kelas</p><p class="text-2xl font-bold text-amber-600">15</p></div>
+        <div class="bg-white p-4 rounded-xl border shadow-sm"><p class="text-xs text-slate-500">Mapel</p><p class="text-2xl font-bold text-purple-600">5</p></div>
+      </div>
     </main>
   </div>
 
   <script>
-    // Data rekap nilai (sumber tunggal untuk tampilan tabel desktop & kartu mobile)
-    const students = [
-      { nis: '2024001', nama: 'Ahmad Fauzi', tugas: 88, kuis: 85, nilai: 87 },
-      { nis: '2024002', nama: 'Budi Santoso', tugas: 70, kuis: 66, nilai: 68 },
-      { nis: '2024003', nama: 'Citra Lestari', tugas: 92, kuis: 90, nilai: 91 }
-    ];
+    function quickFill(username) {
+      document.getElementById('login-username').value = username;
+    }
 
     function handleLogin(e) {
       e.preventDefault();
-      const role = document.getElementById('login-role').value;
-      const username = document.getElementById('login-username').value;
-
+      const u = document.getElementById('login-username').value.toLowerCase();
       document.getElementById('login-view').classList.add('hidden');
       document.getElementById('app-view').classList.remove('hidden');
-      document.getElementById('app-view').classList.add('flex');
-
       document.getElementById('siswa-dashboard').classList.add('hidden');
       document.getElementById('guru-dashboard').classList.add('hidden');
       document.getElementById('admin-dashboard').classList.add('hidden');
 
       const badge = document.getElementById('user-badge');
-      if (role === 'siswa') {
-        document.getElementById('siswa-dashboard').classList.remove('hidden');
-        badge.textContent = `Siswa (${username}) • Kelas XI.1`;
-      } else if (role === 'guru') {
+      if (u.includes('guru')) {
         document.getElementById('guru-dashboard').classList.remove('hidden');
-        badge.textContent = `Guru (${username}) • Matematika`;
-        renderRekap();
-      } else {
+        badge.textContent = 'Guru';
+      } else if (u === 'admin') {
         document.getElementById('admin-dashboard').classList.remove('hidden');
-        badge.textContent = `Admin / Guru TIK (${username})`;
+        badge.textContent = 'Admin';
+      } else {
+        document.getElementById('siswa-dashboard').classList.remove('hidden');
+        badge.textContent = 'Siswa';
       }
     }
 
     function logout() {
       document.getElementById('app-view').classList.add('hidden');
-      document.getElementById('app-view').classList.remove('flex');
       document.getElementById('login-view').classList.remove('hidden');
     }
-
-    function getKKM() {
-      const value = parseInt(document.getElementById('input-kkm').value, 10);
-      if (Number.isNaN(value)) return 0;
-      return Math.min(100, Math.max(0, value));
-    }
-
-    function statusBadge(isTuntas) {
-      return isTuntas
-        ? '<span class="inline-flex shrink-0 items-center rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-700">Tuntas</span>'
-        : '<span class="inline-flex shrink-0 items-center rounded-full bg-red-100 px-2.5 py-1 text-xs font-semibold text-red-700">Wajib Remedial</span>';
-    }
-
-    function renderRekap() {
-      const kkm = getKKM();
-      const filter = document.getElementById('filter-status').value;
-      const tbody = document.getElementById('rekap-tbody');
-      const cards = document.getElementById('rekap-cards');
-
-      // Statistik selalu dihitung dari seluruh siswa, bukan hasil filter
-      const tuntas = students.filter(s => s.nilai >= kkm).length;
-      const remedial = students.length - tuntas;
-      document.getElementById('stat-tuntas').textContent = tuntas;
-      document.getElementById('stat-remedial').textContent = remedial;
-
-      const filtered = students.filter(s => {
-        if (filter === 'tuntas') return s.nilai >= kkm;
-        if (filter === 'remedial') return s.nilai < kkm;
-        return true;
-      });
-
-      if (filtered.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="7" class="px-4 py-8 text-center text-sm text-slate-500">Tidak ada data yang cocok dengan filter.</td></tr>';
-        cards.innerHTML = '<div class="col-span-full px-4 py-8 text-center text-sm text-slate-500">Tidak ada data yang cocok dengan filter.</div>';
-        return;
-      }
-
-      tbody.innerHTML = filtered.map(s => {
-        const isTuntas = s.nilai >= kkm;
-        const action = isTuntas
-          ? '<span class="text-slate-400">-</span>'
-          : `<button type="button" data-aksi="remedial" data-nama="${s.nama}" class="min-h-[32px] rounded-lg bg-red-600 px-2.5 py-1 text-xs font-medium text-white transition hover:bg-red-700">Beri Remedial</button>`;
-        return `
-          <tr class="${isTuntas ? '' : 'bg-red-50/40'} transition-colors hover:bg-slate-50">
-            <td class="whitespace-nowrap px-4 py-3">${s.nis}</td>
-            <td class="px-4 py-3 font-medium">${s.nama}</td>
-            <td class="px-4 py-3 text-center">${s.tugas}</td>
-            <td class="px-4 py-3 text-center">${s.kuis}</td>
-            <td class="px-4 py-3 text-center font-bold ${isTuntas ? 'text-slate-800' : 'text-red-600'}">${s.nilai}</td>
-            <td class="px-4 py-3 text-center">${statusBadge(isTuntas)}</td>
-            <td class="px-4 py-3 text-center">${action}</td>
-          </tr>`;
-      }).join('');
-
-      cards.innerHTML = filtered.map(s => {
-        const isTuntas = s.nilai >= kkm;
-        const action = isTuntas
-          ? ''
-          : `<button type="button" data-aksi="remedial" data-nama="${s.nama}" class="mt-3 min-h-[40px] w-full rounded-xl bg-red-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-red-700">Beri Remedial</button>`;
-        return `
-          <article class="rounded-xl border border-slate-200 p-4">
-            <div class="flex items-start justify-between gap-3">
-              <div class="min-w-0">
-                <p class="truncate font-semibold text-slate-800">${s.nama}</p>
-                <p class="text-xs text-slate-500">NIS ${s.nis}</p>
-              </div>
-              ${statusBadge(isTuntas)}
-            </div>
-            <dl class="mt-3 grid grid-cols-3 gap-2 text-center">
-              <div class="rounded-xl bg-slate-50 px-2 py-2">
-                <dt class="text-[11px] text-slate-500">Tugas</dt>
-                <dd class="text-sm font-semibold text-slate-800">${s.tugas}</dd>
-              </div>
-              <div class="rounded-xl bg-slate-50 px-2 py-2">
-                <dt class="text-[11px] text-slate-500">Kuis</dt>
-                <dd class="text-sm font-semibold text-slate-800">${s.kuis}</dd>
-              </div>
-              <div class="rounded-xl px-2 py-2 ${isTuntas ? 'bg-slate-50' : 'bg-red-50'}">
-                <dt class="text-[11px] ${isTuntas ? 'text-slate-500' : 'text-red-600'}">Nilai Akhir</dt>
-                <dd class="text-sm font-bold ${isTuntas ? 'text-slate-800' : 'text-red-600'}">${s.nilai}</dd>
-              </div>
-            </dl>
-            ${action}
-          </article>`;
-      }).join('');
-    }
-
-    // Satu listener untuk tombol di tabel desktop maupun kartu mobile
-    document.addEventListener('click', (e) => {
-      const button = e.target.closest('[data-aksi="remedial"]');
-      if (!button) return;
-      alert(`Kirim Tugas Remedial ke ${button.dataset.nama}`);
-    });
-
-    // Render awal data rekap
-    renderRekap();
   </script>
 </body>
 </html>
