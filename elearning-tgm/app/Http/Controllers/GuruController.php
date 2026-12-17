@@ -146,7 +146,7 @@ class GuruController extends Controller
         }
 
         // Absensi / data siswa
-        if ($pengajaran->kelas_id) {
+        if ($pengajaran && $pengajaran->kelas_id) {
             $siswaKelas = Siswa::where('kelas_id', $pengajaran->kelas_id)->orderBy('nama')->get();
             $absensiMap = Absensi::where('pengajaran_id', $pengajaran->id)
                 ->whereDate('tanggal', $tanggalAbsensi)
