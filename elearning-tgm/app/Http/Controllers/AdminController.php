@@ -52,6 +52,31 @@ class AdminController extends Controller
             return strcasecmp($a->nama, $b->nama) ?: strcasecmp($a->nis, $b->nis);
         })->values();
 
+        // Peta guru_id => daftar mapel yang diampu guru sesuai daftar pengajaran.
+        // Di form, nama mapel guru terpilih langsung ditampilkan (bukan dropdown);
+        // mapel di luar 5 fokus tetap ditampilkan sebagai teks keterangan.
+        $mapelPerGuru = Pengajaran::with('mapel')
+            ->get(['guru_id', 'mapel_id'])
+            ->groupBy('guru_id')
+            ->map(fn ($rows) => $rows
+                ->map(fn ($p) => [
+                    'id' => (int) $p->mapel_id,
+                    'nama' => $p->mapel?->nama_mapel,
+                    'aktif' => (bool) $p->mapel?->aktif_elearning,
+                ])
+                ->unique('id')
+                ->values()
+                ->all())
+            ->toArray();
+
+        // Cadangan untuk guru yang belum memiliki daftar mapel sama sekali:
+        // semua mapel aktif ditawarkan sebagai pilihan.
+        $mapelAktifList = Mapel::aktifElearning()
+            ->orderBy('id')
+            ->get(['id', 'nama_mapel'])
+            ->map(fn ($m) => ['id' => (int) $m->id, 'nama' => $m->nama_mapel, 'aktif' => true])
+            ->all();
+
         return view('admin.dashboard', [
             'tab' => $tab,
             'totalGuru' => Guru::count(),
@@ -65,6 +90,8 @@ class AdminController extends Controller
             'q' => $q,
             'filterKelasId' => $filterKelasId,
             'mapels' => Mapel::orderBy('id')->get(),
+            'mapelPerGuru' => $mapelPerGuru,
+            'mapelAktifList' => $mapelAktifList,
             'pengajarans' => Pengajaran::with(['guru', 'mapel', 'kelas', 'tahunAjaran'])->get(),
             'users' => User::orderBy('role')->orderBy('name')->get(),
             'pengumumans' => Pengumuman::with(['user', 'kelas'])->latest()->get(),
@@ -149,6 +176,22 @@ class AdminController extends Controller
         return back()->with('success', 'Data guru berhasil dihapus.');
     }
 
+    public function updateGuru(Request $request, Guru $guru)
+    {
+        $data = $request->validate([
+            'nama' => ['required', 'string', 'max:100'],
+            'nip' => ['nullable', 'string', 'max:30'],
+            'kode_guru' => ['required', 'string', 'max:20', 'unique:guru,kode_guru,' . $guru->id],
+        ]);
+
+        DB::transaction(function () use ($data, $guru) {
+            $guru->update($data);
+            $guru->user()->update(['name' => $data['nama']]);
+        });
+
+        return back()->with('success', 'Data guru berhasil diperbarui.');
+    }
+
     // ==================== SISWA ====================
     public function storeSiswa(Request $request)
     {
@@ -185,6 +228,22 @@ class AdminController extends Controller
         return back()->with('success', 'Data siswa berhasil dihapus.');
     }
 
+    public function updateSiswa(Request $request, Siswa $siswa)
+    {
+        $data = $request->validate([
+            'nama' => ['required', 'string', 'max:100'],
+            'kelas_id' => ['required', 'exists:kelas,id'],
+            'jenis_kelamin' => ['required', 'in:L,P'],
+        ]);
+
+        DB::transaction(function () use ($data, $siswa) {
+            $siswa->update($data);
+            $siswa->user()->update(['name' => $data['nama']]);
+        });
+
+        return back()->with('success', 'Data siswa berhasil diperbarui.');
+    }
+
     // ==================== KELAS & WALI KELAS ====================
     public function storeKelas(Request $request)
     {
@@ -208,6 +267,18 @@ class AdminController extends Controller
         return back()->with('success', "Wali kelas {$kelas->nama_kelas} diperbarui.");
     }
 
+    public function updateKelas(Request $request, Kelas $kelas)
+    {
+        $data = $request->validate([
+            'nama_kelas' => ['required', 'string', 'max:20', 'unique:kelas,nama_kelas,' . $kelas->id],
+            'tingkat' => ['required', 'in:X,XI,XII'],
+            'wali_kelas_id' => ['nullable', 'exists:guru,id'],
+        ]);
+
+        $kelas->update($data);
+        return back()->with('success', "Kelas {$kelas->nama_kelas} diperbarui.");
+    }
+
     public function destroyKelas(Kelas $kelas)
     {
         $kelas->delete();
@@ -222,15 +293,20 @@ class AdminController extends Controller
             'kkm' => ['required', 'integer', 'min:0', 'max:100'],
         ]);
 
+        $data['aktif_elearning'] = Mapel::isElearningMapel($data['nama_mapel']);
         Mapel::create($data);
-        return back()->with('success', 'Mata pelajaran berhasil ditambahkan.');
+        return back()->with('success', 'Mata pelajaran berhasil ditambahkan.' . ($data['aktif_elearning'] ? '' : ' (di luar 5 mapel fokus e-learning, tidak aktif di e-learning)'));
     }
 
     public function updateMapel(Request $request, Mapel $mapel)
     {
-        $data = $request->validate(['kkm' => ['required', 'integer', 'min:0', 'max:100']]);
+        $data = $request->validate([
+            'nama_mapel' => ['required', 'string', 'max:100', 'unique:mapel,nama_mapel,' . $mapel->id],
+            'kkm' => ['required', 'integer', 'min:0', 'max:100'],
+        ]);
+        $data['aktif_elearning'] = Mapel::isElearningMapel($data['nama_mapel']);
         $mapel->update($data);
-        return back()->with('success', "KKM {$mapel->nama_mapel} diperbarui.");
+        return back()->with('success', "Mata pelajaran {$mapel->nama_mapel} diperbarui.");
     }
 
     // ==================== PENGAJARAN (GURU-MAPEL-KELAS) ====================
@@ -243,6 +319,22 @@ class AdminController extends Controller
             'tahun_ajaran_id' => ['nullable', 'exists:tahun_ajaran,id'],
             'kkm' => ['required', 'integer', 'min:0', 'max:100'],
         ]);
+
+        $mapel = Mapel::findOrFail($data['mapel_id']);
+        if (!$mapel->aktif_elearning) {
+            return back()->withErrors(['mapel_id' => 'Mata pelajaran ini di luar 5 mapel fokus e-learning (Bahasa Indonesia, Bahasa Inggris, Matematika, Kimia, Informatika).'])
+                ->withInput();
+        }
+
+        // Mapel harus sesuai daftar pengajaran guru terpilih (bila guru sudah
+        // memiliki daftar mapel; guru tanpa daftar bebas dipilihkan mapel aktifnya).
+        $mapelDiampuGuru = Pengajaran::where('guru_id', $data['guru_id'])
+            ->pluck('mapel_id')
+            ->unique();
+        if ($mapelDiampuGuru->isNotEmpty() && !$mapelDiampuGuru->contains((int) $data['mapel_id'])) {
+            return back()->withErrors(['mapel_id' => 'Guru ini tidak mengampu mata pelajaran tersebut. Pilih guru, lalu mapel akan mengikuti daftar pengajaran guru.'])
+                ->withInput();
+        }
 
         if (empty($data['tahun_ajaran_id'])) {
             $data['tahun_ajaran_id'] = \App\Models\TahunAjaran::where('is_active', true)->value('id');

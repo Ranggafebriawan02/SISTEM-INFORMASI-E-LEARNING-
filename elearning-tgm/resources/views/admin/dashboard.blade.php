@@ -132,10 +132,22 @@
                 <td class="{{ $td }}">{{ $g->user->username ?? '-' }}</td>
                 <td class="{{ $td }}">{{ $g->nama }}</td>
                 <td class="{{ $td }}">
-                  <form method="POST" action="{{ route('admin.guru.destroy', $g) }}" onsubmit="{{ $confirmHapus }}">
-                    @csrf @method('DELETE')
-                    <button class="{{ $btnDel }}">Hapus</button>
-                  </form>
+                  <div class="space-y-1">
+                    <details>
+                      <summary class="text-xs text-blue-700 font-semibold cursor-pointer">Edit</summary>
+                      <form method="POST" action="{{ route('admin.guru.update', $g) }}" class="flex flex-wrap gap-1 mt-1">
+                        @csrf @method('PUT')
+                        <input type="text" name="kode_guru" value="{{ $g->kode_guru }}" required class="border border-slate-300 rounded px-1.5 py-1 text-xs w-20" />
+                        <input type="text" name="nama" value="{{ $g->nama }}" required class="border border-slate-300 rounded px-1.5 py-1 text-xs w-40" />
+                        <input type="text" name="nip" value="{{ $g->nip }}" placeholder="NIP (opsional)" class="border border-slate-300 rounded px-1.5 py-1 text-xs w-28" />
+                        <button class="bg-blue-600 hover:bg-blue-700 text-white text-xs px-2 py-1 rounded-lg font-semibold">Simpan</button>
+                      </form>
+                    </details>
+                    <form method="POST" action="{{ route('admin.guru.destroy', $g) }}" onsubmit="{{ $confirmHapus }}">
+                      @csrf @method('DELETE')
+                      <button class="{{ $btnDel }}">Hapus</button>
+                    </form>
+                  </div>
                 </td>
               </tr>
             @empty
@@ -240,10 +252,29 @@
                 <td class="{{ $td }}">{{ $s->kelas->nama_kelas ?? '-' }}</td>
                 <td class="{{ $td }}">{{ $s->jenis_kelamin }}</td>
                 <td class="{{ $td }}">
-                  <form method="POST" action="{{ route('admin.siswa.destroy', $s) }}" onsubmit="{{ $confirmHapus }}">
-                    @csrf @method('DELETE')
-                    <button class="{{ $btnDel }}">Hapus</button>
-                  </form>
+                  <div class="space-y-1">
+                    <details>
+                      <summary class="text-xs text-blue-700 font-semibold cursor-pointer">Edit</summary>
+                      <form method="POST" action="{{ route('admin.siswa.update', $s) }}" class="flex flex-wrap gap-1 mt-1">
+                        @csrf @method('PUT')
+                        <input type="text" name="nama" value="{{ $s->nama }}" required class="border border-slate-300 rounded px-1.5 py-1 text-xs w-36" />
+                        <select name="kelas_id" class="border border-slate-300 rounded px-1.5 py-1 text-xs">
+                          @foreach($kelass as $k)
+                            <option value="{{ $k->id }}" {{ $s->kelas_id == $k->id ? 'selected' : '' }}>{{ $k->nama_kelas }}</option>
+                          @endforeach
+                        </select>
+                        <select name="jenis_kelamin" class="border border-slate-300 rounded px-1.5 py-1 text-xs">
+                          <option value="L" {{ $s->jenis_kelamin === 'L' ? 'selected' : '' }}>L</option>
+                          <option value="P" {{ $s->jenis_kelamin === 'P' ? 'selected' : '' }}>P</option>
+                        </select>
+                        <button class="bg-blue-600 hover:bg-blue-700 text-white text-xs px-2 py-1 rounded-lg font-semibold">Simpan</button>
+                      </form>
+                    </details>
+                    <form method="POST" action="{{ route('admin.siswa.destroy', $s) }}" onsubmit="{{ $confirmHapus }}">
+                      @csrf @method('DELETE')
+                      <button class="{{ $btnDel }}">Hapus</button>
+                    </form>
+                  </div>
                 </td>
               </tr>
             @empty
@@ -298,10 +329,26 @@
                   </form>
                 </td>
                 <td class="{{ $td }}">
-                  <form method="POST" action="{{ route('admin.kelas.destroy', $k) }}" onsubmit="{{ $confirmHapus }}">
-                    @csrf @method('DELETE')
-                    <button class="{{ $btnDel }}">Hapus</button>
-                  </form>
+                  <div class="space-y-1">
+                    <details>
+                      <summary class="text-xs text-blue-700 font-semibold cursor-pointer">Edit</summary>
+                      <form method="POST" action="{{ route('admin.kelas.update', $k) }}" class="flex flex-wrap gap-1 mt-1">
+                        @csrf @method('PUT')
+                        <input type="hidden" name="wali_kelas_id" value="{{ $k->wali_kelas_id }}" />
+                        <input type="text" name="nama_kelas" value="{{ $k->nama_kelas }}" required class="border border-slate-300 rounded px-1.5 py-1 text-xs w-24" />
+                        <select name="tingkat" class="border border-slate-300 rounded px-1.5 py-1 text-xs">
+                          @foreach(['X','XI','XII'] as $t)
+                            <option value="{{ $t }}" {{ $k->tingkat === $t ? 'selected' : '' }}>{{ $t }}</option>
+                          @endforeach
+                        </select>
+                        <button class="bg-blue-600 hover:bg-blue-700 text-white text-xs px-2 py-1 rounded-lg font-semibold">Simpan</button>
+                      </form>
+                    </details>
+                    <form method="POST" action="{{ route('admin.kelas.destroy', $k) }}" onsubmit="{{ $confirmHapus }}">
+                      @csrf @method('DELETE')
+                      <button class="{{ $btnDel }}">Hapus</button>
+                    </form>
+                  </div>
                 </td>
               </tr>
             @empty
@@ -316,12 +363,16 @@
   @elseif($tab === 'mapel')
     <div class="{{ $card }} p-5 space-y-4">
       <h3 class="font-bold text-slate-800">Mata Pelajaran & KKM Default</h3>
+      <p class="text-[11px] text-slate-500">Hanya 5 mapel fokus (Bahasa Indonesia, Bahasa Inggris, Matematika, Kimia, Informatika) yang aktif di e-learning dan dapat dibuatkan pengajarannya.</p>
       <div class="space-y-2">
         @forelse($mapels as $m)
           <form method="POST" action="{{ route('admin.mapel.update', $m) }}"
                 class="flex items-center justify-between p-3 rounded-lg bg-slate-50 border border-slate-200 text-sm">
             @csrf
-            <span class="font-semibold">{{ $m->nama_mapel }}</span>
+            <div class="flex items-center gap-2">
+              <input type="text" name="nama_mapel" value="{{ $m->nama_mapel }}" required class="border border-slate-300 rounded-lg px-2 py-1 text-sm font-semibold w-56" />
+              <span class="text-[11px] font-bold px-2 py-0.5 rounded-full {{ $m->aktif_elearning ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-200 text-slate-600' }}">{{ $m->aktif_elearning ? 'Aktif e-learning' : 'Non-aktif e-learning' }}</span>
+            </div>
             <div class="flex items-center gap-2">
               <label class="text-xs text-slate-500">KKM:</label>
               <input type="number" name="kkm" value="{{ $m->kkm }}" min="0" max="100"
@@ -342,16 +393,15 @@
 
       <form method="POST" action="{{ route('admin.pengajaran.store') }}" class="grid grid-cols-1 sm:grid-cols-5 gap-2">
         @csrf
-        <select name="guru_id" class="border border-slate-300 rounded-lg px-2 py-2 text-xs">
+        <select name="guru_id" id="pengajaran-guru" class="border border-slate-300 rounded-lg px-2 py-2 text-xs">
           @foreach($gurus as $g)
-            <option value="{{ $g->id }}">{{ $g->nama }}</option>
+            <option value="{{ $g->id }}" {{ (string) old('guru_id') === (string) $g->id ? 'selected' : '' }}>{{ $g->nama }}</option>
           @endforeach
         </select>
-        <select name="mapel_id" class="border border-slate-300 rounded-lg px-2 py-2 text-xs">
-          @foreach($mapels as $m)
-            <option value="{{ $m->id }}">{{ $m->nama_mapel }}</option>
-          @endforeach
-        </select>
+        <div id="pengajaran-mapel" class="border border-slate-300 rounded-lg px-2 py-2 text-xs bg-slate-50 min-h-[38px] flex flex-wrap items-center gap-1">
+          <span id="pengajaran-mapel-teks" class="text-slate-500">Pilih guru terlebih dahulu</span>
+        </div>
+        <input type="hidden" name="mapel_id" id="pengajaran-mapel-id" value="{{ old('mapel_id') }}" />
         <select name="kelas_id" class="border border-slate-300 rounded-lg px-2 py-2 text-xs">
           @foreach($kelass as $k)
             <option value="{{ $k->id }}">{{ $k->nama_kelas }}</option>
@@ -367,6 +417,86 @@
           <button type="submit" class="flex-1 bg-[#0d3b66] hover:bg-[#144d82] text-white text-xs px-3 py-2 rounded-lg font-semibold">Simpan</button>
         </div>
       </form>
+      <p class="text-[11px] text-slate-500 -mt-2">Pilih guru terlebih dahulu — nama mata pelajaran yang diampu guru tersebut langsung muncul di kotaknya (bukan dropdown). Bila guru belum memiliki daftar mapel, mapel aktif ditampilkan sebagai pilihan yang dapat diklik.</p>
+      <script>
+        (function () {
+          var guruSelect = document.getElementById('pengajaran-guru');
+          var box = document.getElementById('pengajaran-mapel');
+          var hidden = document.getElementById('pengajaran-mapel-id');
+          if (!guruSelect || !box || !hidden) return;
+          var perGuru = @json($mapelPerGuru ?? []);
+          var semuaAktif = @json($mapelAktifList ?? []);
+
+          function chip(mapel, terpilih) {
+            var btn = document.createElement('button');
+            btn.type = 'button';
+            btn.textContent = mapel.nama + (mapel.aktif ? '' : ' (di luar 5 fokus)');
+            btn.style.cssText = 'border-radius:9999px;padding:2px 10px;font-size:11px;font-weight:600;border:1px solid #cbd5e1;background:#fff;color:#334155;cursor:pointer;';
+            if (terpilih) {
+              btn.style.background = '#0d3b66';
+              btn.style.color = '#fff';
+              btn.style.borderColor = '#0d3b66';
+            }
+            if (!mapel.aktif) {
+              btn.disabled = true;
+              btn.style.cursor = 'not-allowed';
+              btn.style.opacity = '.55';
+            }
+            btn.addEventListener('click', function () {
+              hidden.value = mapel.id;
+              render();
+            });
+            return btn;
+          }
+
+          function render() {
+            var daftar = perGuru[guruSelect.value] || [];
+            var nilaiLama = hidden.value;
+            box.innerHTML = '';
+
+            if (daftar.length) {
+              var kandidatAktif = daftar.filter(function (m) { return m.aktif; });
+              // Nilai terkirim: pilihan lama bila masih milik guru & aktif,
+              // bila tidak ada mapel aktif -> mapel pertama guru (server akan
+              // menolaknya dengan pesan "di luar 5 fokus").
+              var tetapValid = kandidatAktif.some(function (m) { return String(m.id) === String(nilaiLama); });
+              hidden.value = tetapValid ? nilaiLama : String((kandidatAktif[0] || daftar[0]).id);
+
+              if (!kandidatAktif.length) {
+                var teks = document.createElement('span');
+                teks.className = 'font-semibold text-slate-700';
+                teks.textContent = daftar.map(function (m) { return m.nama; }).join(', ');
+                var ket = document.createElement('span');
+                ket.className = 'text-[10px] text-slate-400';
+                ket.textContent = '(di luar 5 fokus e-learning)';
+                box.appendChild(teks);
+                box.appendChild(ket);
+                return;
+              }
+
+              daftar.forEach(function (m) {
+                box.appendChild(chip(m, String(m.id) === String(hidden.value)));
+              });
+            } else {
+              // Guru belum punya daftar mapel: tawarkan semua mapel aktif sebagai pilihan.
+              var valid = semuaAktif.some(function (m) { return String(m.id) === String(nilaiLama); });
+              hidden.value = valid ? nilaiLama : String((semuaAktif[0] || {}).id || '');
+              semuaAktif.forEach(function (m) {
+                box.appendChild(chip(m, String(m.id) === String(hidden.value)));
+              });
+              if (!semuaAktif.length) {
+                box.textContent = 'Belum ada mapel aktif.';
+              }
+            }
+          }
+
+          guruSelect.addEventListener('change', function () {
+            hidden.value = '';
+            render();
+          });
+          render();
+        })();
+      </script>
 
       <div class="overflow-x-auto">
         <table class="w-full text-left text-xs sm:text-sm">

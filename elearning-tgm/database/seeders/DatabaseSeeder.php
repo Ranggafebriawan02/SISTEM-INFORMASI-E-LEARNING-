@@ -22,14 +22,8 @@ class DatabaseSeeder extends Seeder
             ['is_active' => true]
         );
 
-        // 1) 21 Mapel (aktif_elearning hanya 5)
-        $mapelAktif = [
-            'Bahasa Indonesia',
-            'Bahasa Inggris',
-            'Matematika',
-            'Kimia',
-            'Teknik Informatika',
-        ];
+        // 1) 21 Mapel master sekolah (aktif_elearning hanya 5 mapel fokus sesuai batasan masalah)
+        $mapelAktif = Mapel::ELEARNING_MAPELS;
 
         $mapelList = [
             'Pendidikan Agama Islam dan Budi Pekerti/PAI',
@@ -37,7 +31,7 @@ class DatabaseSeeder extends Seeder
             'Bahasa Indonesia',
             'Matematika',
             'Matematika Tingkat Lanjut',
-            'Teknik Informatika',
+            'Informatika',
             'Fisika',
             'Kewirausahaan/KWU',
             'Kimia',
@@ -75,7 +69,8 @@ class DatabaseSeeder extends Seeder
             'Bahasa Indonesia' => 'Bahasa Indonesia',
             'Matematika' => 'Matematika',
             'Matematika Tingkat Lanjut' => 'Matematika Tingkat Lanjut',
-            'Teknik Informatika' => 'Teknik Informatika',
+            'Teknik Informatika' => 'Informatika',
+            'Informatika' => 'Informatika',
             'Fisika' => 'Fisika',
             'Kewirausahaan/KWU' => 'Kewirausahaan/KWU',
             'KWU' => 'Kewirausahaan/KWU',
@@ -192,9 +187,13 @@ class DatabaseSeeder extends Seeder
 
             $guruModels[$kode] = $guru;
 
-            // 4) Pengajaran: hanya relasi guru-mapel (kelas belum ditetapkan)
+            // 4) Pengajaran: hanya relasi guru-mapel aktif e-learning (kelas belum ditetapkan).
+            //    Guru tetap dibuat sebagai pengguna/master, tetapi mapel di luar 5 fokus tidak dibuat pengajarannya.
             foreach ($g['mapel'] as $namaMapel) {
                 $mapel = $resolveMapel($namaMapel);
+                if (!$mapel->aktif_elearning) {
+                    continue;
+                }
                 $existing = Pengajaran::where('guru_id', $guru->id)
                     ->where('mapel_id', $mapel->id)
                     ->whereNull('kelas_id')

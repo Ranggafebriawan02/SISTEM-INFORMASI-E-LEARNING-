@@ -17,15 +17,21 @@ use App\Models\Remedial;
 use App\Models\Siswa;
 use App\Models\SoalKuis;
 use App\Models\Tugas;
+use App\Services\NilaiService;
+use App\Support\XlsxWriter;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class GuruController extends Controller
 {
     private function currentGuru(): Guru
     {
         return Guru::where('user_id', Auth::id())->firstOrFail();
+    }
+
+    private function assertMapelAktif(Pengajaran $pengajaran): void
+    {
+        abort_if(!$pengajaran->mapel || !$pengajaran->mapel->aktif_elearning, 403, 'Mata pelajaran ini di luar 5 mapel fokus e-learning.');
     }
 
     public function dashboard(Request $request)
@@ -35,6 +41,7 @@ class GuruController extends Controller
 
         $pengajaranList = Pengajaran::with(['mapel', 'kelas', 'tahunAjaran'])
             ->where('guru_id', $guru->id)
+            ->whereHas('mapel', fn ($q) => $q->where('aktif_elearning', true))
             ->get();
 
         $kelasOptionsGuru = $pengajaranList->map->kelas->filter()->unique('id')->values();
@@ -134,11 +141,15 @@ class GuruController extends Controller
                 ->where('pengajaran_id', $pengajaran->id)
                 ->get()
                 ->keyBy('siswa_id');
-            $rekapRows = $siswaKelas->map(function ($s) use ($nilaiMap, $pengajaran) {
+            $komponen = NilaiService::komponenUntukPengajaran((int) $pengajaran->id);
+            $rekapRows = $siswaKelas->map(function ($s) use ($nilaiMap, $pengajaran, $komponen) {
                 $nilai = $nilaiMap->get($s->id);
                 return (object) [
                     'siswa' => $s,
                     'nilai' => $nilai,
+                    'rata_tugas' => $komponen['rata_tugas'][$s->id] ?? null,
+                    'rata_kuis' => $komponen['rata_kuis'][$s->id] ?? null,
+                    'remedial_terbaik' => $komponen['remedial'][$s->id] ?? null,
                     'kkm' => $pengajaran->kkm,
                     'tuntas' => $nilai ? $nilai->nilai_akhir >= $pengajaran->kkm : false,
                 ];
@@ -159,6 +170,7 @@ class GuruController extends Controller
         if ($waliKelas && $tab === 'wali_kelas') {
             $pengajaranKelas = Pengajaran::with(['mapel', 'guru'])
                 ->where('kelas_id', $waliKelas->id)
+                ->whereHas('mapel', fn ($q) => $q->where('aktif_elearning', true))
                 ->get();
             $nilaiKelas = Nilai::whereIn('pengajaran_id', $pengajaranKelas->pluck('id'))->get();
             $rekapWali = $waliKelas->siswa->sortBy('nama')->values()->map(function ($s) use ($pengajaranKelas, $nilaiKelas) {
@@ -210,6 +222,7 @@ class GuruController extends Controller
         ]);
 
         $pengajaran = Pengajaran::where('id', $data['pengajaran_id'])->where('guru_id', $guru->id)->firstOrFail();
+        $this->assertMapelAktif($pengajaran);
         $filePath = $request->hasFile('file') ? $request->file('file')->store('materi', 'public') : null;
 
         Materi::create([
@@ -247,6 +260,7 @@ class GuruController extends Controller
         ]);
 
         $pengajaran = Pengajaran::where('id', $data['pengajaran_id'])->where('guru_id', $guru->id)->firstOrFail();
+        $this->assertMapelAktif($pengajaran);
         $lampiranPath = $request->hasFile('lampiran') ? $request->file('lampiran')->store('tugas_lampiran', 'public') : null;
 
         Tugas::create([
@@ -280,6 +294,7 @@ class GuruController extends Controller
             'komentar' => ['nullable', 'string', 'max:500'],
         ]);
         $pengumpulan->update(['nilai' => $data['nilai'], 'komentar' => $data['komentar'] ?? null]);
+        NilaiService::recalc((int) $pengumpulan->tugas->pengajaran_id, (int) $pengumpulan->siswa_id);
         return back()->with('success', 'Nilai dan komentar pengumpulan tugas disimpan.');
     }
 
@@ -299,6 +314,8 @@ class GuruController extends Controller
 
         $mengajarMapel = Pengajaran::where('guru_id', $guru->id)->where('mapel_id', $data['mapel_id'])->exists();
         abort_unless($mengajarMapel, 403, 'Anda tidak mengampu mapel ini.');
+        $mapel = \App\Models\Mapel::findOrFail($data['mapel_id']);
+        abort_if(!$mapel->aktif_elearning, 403, 'Mata pelajaran ini di luar 5 mapel fokus e-learning.');
 
         if ($data['jenis'] === 'pilihan_ganda') {
             $request->validate([
@@ -348,6 +365,7 @@ class GuruController extends Controller
             'jadwal_selesai' => ['required', 'date', 'after:jadwal_mulai'],
         ]);
         $pengajaran = Pengajaran::where('id', $data['pengajaran_id'])->where('guru_id', $guru->id)->firstOrFail();
+        $this->assertMapelAktif($pengajaran);
         Kuis::create([
             'pengajaran_id' => $pengajaran->id,
             'judul' => $data['judul'],
@@ -409,84 +427,102 @@ class GuruController extends Controller
         ]);
 
         $pengajaran = Pengajaran::where('id', $data['pengajaran_id'])->where('guru_id', $guru->id)->firstOrFail();
+        $this->assertMapelAktif($pengajaran);
         $siswa = Siswa::where('id', $data['siswa_id'])->where('kelas_id', $pengajaran->kelas_id)->firstOrFail();
-
-        $nilaiAkhir = round((
-            ((float) ($data['nilai_tugas_luring'] ?? 0)) +
-            ((float) ($data['nilai_uts'] ?? 0)) +
-            ((float) ($data['nilai_uas'] ?? 0))
-        ) / 3, 2);
 
         Nilai::updateOrCreate(
             ['pengajaran_id' => $pengajaran->id, 'siswa_id' => $siswa->id],
             [
-                'nilai_tugas_luring' => $data['nilai_tugas_luring'],
-                'nilai_uts' => $data['nilai_uts'],
-                'nilai_uas' => $data['nilai_uas'],
-                'nilai_akhir' => $nilaiAkhir,
+                'nilai_tugas_luring' => $data['nilai_tugas_luring'] ?? null,
+                'nilai_uts' => $data['nilai_uts'] ?? null,
+                'nilai_uas' => $data['nilai_uas'] ?? null,
             ]
         );
+
+        // Nilai akhir terpadu: rata-rata komponen yang tersedia
+        // (tugas online, kuis, luring, UTS, UAS); remedial terbaik menggantikan bila lebih tinggi.
+        NilaiService::recalc((int) $pengajaran->id, (int) $siswa->id);
 
         return redirect()->route('guru.dashboard', ['tab' => 'rekap', 'pengajaran_id' => $pengajaran->id])
             ->with('success', 'Nilai siswa berhasil disimpan.');
     }
 
-    public function exportRekap(Request $request): StreamedResponse
+    public function exportRekap(Request $request)
     {
         $guru = $this->currentGuru();
         $pengajaran = Pengajaran::with(['mapel', 'kelas'])->where('id', $request->query('pengajaran_id'))->where('guru_id', $guru->id)->firstOrFail();
+        $this->assertMapelAktif($pengajaran);
         $siswaKelas = Siswa::where('kelas_id', $pengajaran->kelas_id)->orderBy('nama')->get();
         $nilaiMap = Nilai::where('pengajaran_id', $pengajaran->id)->get()->keyBy('siswa_id');
+        $komponen = NilaiService::komponenUntukPengajaran((int) $pengajaran->id);
 
-        $filename = 'rekap_nilai_' . str_replace(' ', '_', $pengajaran->mapel->nama_mapel) . '_' . $pengajaran->kelas->nama_kelas . '.csv';
+        $rows = [['NIS', 'Nama', 'Rata-rata Tugas Online', 'Rata-rata Kuis', 'Tugas/Luring', 'UTS', 'UAS', 'Remedial Terbaik', 'Nilai Akhir', 'KKM', 'Status']];
+        foreach ($siswaKelas as $s) {
+            $n = $nilaiMap->get($s->id);
+            $adaKomponen = $n !== null
+                || isset($komponen['rata_tugas'][$s->id])
+                || isset($komponen['rata_kuis'][$s->id]);
+            $akhir = $adaKomponen ? (float) ($n?->nilai_akhir ?? 0) : null;
+            $status = $akhir === null ? 'Belum ada nilai' : ($akhir >= $pengajaran->kkm ? 'Tuntas' : 'Remedial');
+            $rows[] = [
+                (string) $s->nis,
+                $s->nama,
+                $komponen['rata_tugas'][$s->id] ?? null,
+                $komponen['rata_kuis'][$s->id] ?? null,
+                $n?->nilai_tugas_luring !== null && $n !== null ? (float) $n->nilai_tugas_luring : null,
+                $n?->nilai_uts !== null && $n !== null ? (float) $n->nilai_uts : null,
+                $n?->nilai_uas !== null && $n !== null ? (float) $n->nilai_uas : null,
+                $komponen['remedial'][$s->id] ?? null,
+                $akhir,
+                (int) $pengajaran->kkm,
+                $status,
+            ];
+        }
 
-        return response()->streamDownload(function () use ($siswaKelas, $nilaiMap, $pengajaran) {
-            $out = fopen('php://output', 'w');
-            fprintf($out, chr(0xEF) . chr(0xBB) . chr(0xBF));
-            fputcsv($out, ['NIS', 'Nama', 'Tugas/Luring', 'UTS', 'UAS', 'Nilai Akhir', 'KKM', 'Status']);
-            foreach ($siswaKelas as $s) {
-                $n = $nilaiMap->get($s->id);
-                $akhir = $n?->nilai_akhir;
-                $status = $akhir === null ? '-' : ($akhir >= $pengajaran->kkm ? 'Tuntas' : 'Remedial');
-                fputcsv($out, [$s->nis, $s->nama, $n?->nilai_tugas_luring, $n?->nilai_uts, $n?->nilai_uas, $akhir, $pengajaran->kkm, $status]);
-            }
-            fclose($out);
-        }, $filename, ['Content-Type' => 'text/csv; charset=UTF-8']);
+        $filename = 'rekap_nilai_' . str_replace(' ', '_', $pengajaran->mapel->nama_mapel) . '_' . str_replace([' ', '.'], '_', $pengajaran->kelas->nama_kelas) . '.xlsx';
+
+        return response(XlsxWriter::write($rows), 200, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'Content-Disposition' => 'attachment; filename="' . $filename . '"',
+        ]);
     }
 
-    public function exportRekapWali(Request $request): StreamedResponse
+    public function exportRekapWali(Request $request)
     {
         $guru = $this->currentGuru();
         $waliKelas = Kelas::where('wali_kelas_id', $guru->id)->firstOrFail();
-        $pengajaranKelas = Pengajaran::with(['mapel'])->where('kelas_id', $waliKelas->id)->get();
+        $pengajaranKelas = Pengajaran::with(['mapel'])
+            ->where('kelas_id', $waliKelas->id)
+            ->whereHas('mapel', fn ($q) => $q->where('aktif_elearning', true))
+            ->get();
         $nilaiKelas = Nilai::whereIn('pengajaran_id', $pengajaranKelas->pluck('id'))->get();
         $siswaKelas = Siswa::where('kelas_id', $waliKelas->id)->orderBy('nama')->get();
 
-        $filename = 'rekap_wali_kelas_' . str_replace(' ', '_', $waliKelas->nama_kelas) . '.csv';
+        $header = ['NIS', 'Nama'];
+        foreach ($pengajaranKelas as $p) {
+            $header[] = $p->mapel->nama_mapel;
+        }
+        $header[] = 'Rata-rata';
+        $rows = [$header];
 
-        return response()->streamDownload(function () use ($siswaKelas, $pengajaranKelas, $nilaiKelas) {
-            $out = fopen('php://output', 'w');
-            fprintf($out, chr(0xEF) . chr(0xBB) . chr(0xBF));
-            $header = ['NIS', 'Nama'];
+        foreach ($siswaKelas as $s) {
+            $row = [(string) $s->nis, $s->nama];
+            $vals = [];
             foreach ($pengajaranKelas as $p) {
-                $header[] = $p->mapel->nama_mapel;
+                $n = $nilaiKelas->first(fn ($x) => $x->pengajaran_id == $p->id && $x->siswa_id == $s->id);
+                $row[] = $n ? (float) $n->nilai_akhir : null;
+                if ($n) $vals[] = (float) $n->nilai_akhir;
             }
-            $header[] = 'Rata-rata';
-            fputcsv($out, $header);
+            $row[] = count($vals) ? round(array_sum($vals) / count($vals), 2) : null;
+            $rows[] = $row;
+        }
 
-            foreach ($siswaKelas as $s) {
-                $row = [$s->nis, $s->nama];
-                $vals = [];
-                foreach ($pengajaranKelas as $p) {
-                    $n = $nilaiKelas->first(fn ($x) => $x->pengajaran_id == $p->id && $x->siswa_id == $s->id);
-                    $row[] = $n?->nilai_akhir;
-                    if ($n && $n->nilai_akhir !== null) $vals[] = $n->nilai_akhir;
-                }
-                $row[] = count($vals) ? round(array_sum($vals) / count($vals), 2) : null;
-                fputcsv($out, $row);
-            }
-            fclose($out);
-        }, $filename, ['Content-Type' => 'text/csv; charset=UTF-8']);
+        $filename = 'rekap_wali_kelas_' . str_replace([' ', '.'], '_', $waliKelas->nama_kelas) . '.xlsx';
+
+        return response(XlsxWriter::write($rows), 200, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'Content-Disposition' => 'attachment; filename="' . $filename . '"',
+        ]);
     }
 
     public function storeRemedial(Request $request)
@@ -516,10 +552,14 @@ class GuruController extends Controller
         abort_if($remedial->nilai->pengajaran->guru_id !== $guru->id, 403);
         $data = $request->validate([
             'nilai_remedial' => ['required', 'numeric', 'min:0', 'max:100'],
-            'status' => ['required', 'in:ditugaskan,dikumpulkan,selesai'],
+            'status' => ['nullable', 'in:ditugaskan,dikumpulkan,selesai'],
         ]);
+        // Menginput nilai remedial otomatis menutup remedial (selesai)
+        // dan menghitung ulang nilai akhir + rekap.
+        $data['status'] = 'selesai';
         $remedial->update($data);
-        return back()->with('success', 'Nilai remedial diperbarui.');
+        NilaiService::recalc((int) $remedial->nilai->pengajaran_id, (int) $remedial->nilai->siswa_id);
+        return back()->with('success', 'Nilai remedial disimpan; nilai akhir dan rekap diperbarui otomatis.');
     }
 
     public function storeAbsensi(Request $request)

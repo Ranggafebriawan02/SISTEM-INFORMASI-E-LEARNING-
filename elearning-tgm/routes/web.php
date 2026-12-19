@@ -20,14 +20,17 @@ Route::middleware(['auth', 'role:admin'])->prefix('admin')->name('admin.')->grou
     Route::delete('/tahun-ajaran/{tahunAjaran}', [AdminController::class, 'destroyTahunAjaran'])->name('tahunAjaran.destroy');
 
     Route::post('/guru', [AdminController::class, 'storeGuru'])->name('guru.store');
+    Route::put('/guru/{guru}', [AdminController::class, 'updateGuru'])->name('guru.update');
     Route::delete('/guru/{guru}', [AdminController::class, 'destroyGuru'])->name('guru.destroy');
 
     Route::post('/siswa', [AdminController::class, 'storeSiswa'])->name('siswa.store');
+    Route::put('/siswa/{siswa}', [AdminController::class, 'updateSiswa'])->name('siswa.update');
     Route::delete('/siswa/{siswa}', [AdminController::class, 'destroySiswa'])->name('siswa.destroy');
     Route::post('/siswa/import', [AdminController::class, 'importSiswa'])->name('siswa.import');
     Route::post('/siswa/kenaikan-kelas', [AdminController::class, 'kenaikanKelas'])->name('siswa.kenaikanKelas');
 
     Route::post('/kelas', [AdminController::class, 'storeKelas'])->name('kelas.store');
+    Route::put('/kelas/{kelas}', [AdminController::class, 'updateKelas'])->name('kelas.update');
     Route::post('/kelas/{kelas}/wali', [AdminController::class, 'updateWaliKelas'])->name('kelas.wali');
     Route::delete('/kelas/{kelas}', [AdminController::class, 'destroyKelas'])->name('kelas.destroy');
 

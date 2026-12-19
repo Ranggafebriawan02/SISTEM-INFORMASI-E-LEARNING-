@@ -53,13 +53,13 @@
         @csrf
         <div>
           <label class="block text-xs font-semibold text-slate-700 mb-1">Username / NIS / Kode Guru</label>
-          <input id="username" type="text" name="username" value="{{ old('username', 'admin') }}" required
+          <input id="username" type="text" name="username" value="{{ old('username') }}" placeholder="mis. admin / NIS / kode guru" required
             class="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#0d3b66]" />
         </div>
         <div>
           <label class="block text-xs font-semibold text-slate-700 mb-1">Kata Sandi</label>
           <div class="relative">
-            <input id="password" type="password" name="password" value="123456" required
+            <input id="password" type="password" name="password" value="" required
               class="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 pr-11 text-sm focus:outline-none focus:ring-2 focus:ring-[#0d3b66]" />
             <button type="button" id="togglePassword" aria-label="Tampilkan kata sandi" aria-pressed="false"
               class="absolute inset-y-0 right-0 flex items-center px-3 text-slate-500 hover:text-slate-700">

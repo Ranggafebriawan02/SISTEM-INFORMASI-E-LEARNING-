@@ -12,8 +12,11 @@ use App\Models\Pengumuman;
 use App\Models\Remedial;
 use App\Models\Siswa;
 use App\Models\Tugas;
+use App\Services\NilaiService;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Str;
 
 class SiswaController extends Controller
 {
@@ -22,13 +25,30 @@ class SiswaController extends Controller
         return Siswa::with('kelas')->where('user_id', Auth::id())->firstOrFail();
     }
 
+    private function assertMapelAktif(Pengajaran $pengajaran): void
+    {
+        abort_if(!$pengajaran->mapel || !$pengajaran->mapel->aktif_elearning, 403, 'Mata pelajaran ini di luar 5 mapel fokus e-learning.');
+    }
+
+    /** Simpan berkas siswa terorganisir: {prefix}/{kelas}/{mapel}/{nis}/nama berkas. */
+    private function simpanBerkasSiswa(UploadedFile $file, string $prefix, Siswa $siswa, Pengajaran $pengajaran): string
+    {
+        $segmen = fn ($s) => trim((string) preg_replace('/[^A-Za-z0-9._-]+/', '_', (string) $s), '_-.') ?: '_';
+        $dir = $prefix . '/' . $segmen($siswa->kelas?->nama_kelas ?? 'Kelas') . '/' . $segmen($pengajaran->mapel?->nama_mapel ?? 'Mapel') . '/' . $segmen($siswa->nis);
+        $namaAsli = $segmen(pathinfo($file->getClientOriginalName(), PATHINFO_FILENAME)) ?: 'berkas';
+        $namaBaru = now()->format('YmdHis') . '_' . Str::random(8) . '_' . $namaAsli . '.' . strtolower($file->getClientOriginalExtension());
+
+        return $file->storeAs($dir, $namaBaru, 'public');
+    }
+
     public function dashboard(Request $request)
     {
         $siswa = $this->currentSiswa();
-        $tab = $request->query('tab', 'mapel');
+        $tab = $request->query('tab', 'beranda');
 
         $pengajaranList = Pengajaran::with(['mapel', 'guru', 'tahunAjaran'])
             ->where('kelas_id', $siswa->kelas_id)
+            ->whereHas('mapel', fn ($q) => $q->where('aktif_elearning', true))
             ->get();
 
         $pengajaranIds = $pengajaranList->pluck('id');
@@ -65,6 +85,14 @@ class SiswaController extends Controller
             ->whereIn('pengajaran_id', $pengajaranIds)
             ->get();
 
+        $komponenSiswa = NilaiService::komponenUntukSiswa($siswa->id, $pengajaranIds->all());
+        foreach ($nilaiList as $n) {
+            $k = $komponenSiswa[$n->pengajaran_id] ?? ['rata_tugas' => null, 'rata_kuis' => null, 'remedial' => null];
+            $n->rata_tugas = $k['rata_tugas'];
+            $n->rata_kuis = $k['rata_kuis'];
+            $n->remedial_terbaik = $k['remedial'];
+        }
+
         return view('siswa.dashboard', compact(
             'siswa', 'tab', 'pengajaranList', 'materis', 'tugasList', 'kuisList', 'pengumumans', 'remedials', 'nilaiList'
         ));
@@ -74,6 +102,7 @@ class SiswaController extends Controller
     {
         $siswa = $this->currentSiswa();
         abort_if($tugas->pengajaran->kelas_id !== $siswa->kelas_id, 403);
+        $this->assertMapelAktif($tugas->pengajaran);
 
         $request->validate([
             'file_jawaban' => ['required', 'file', 'mimes:pdf,doc,docx,jpg,jpeg,png', 'max:5120'],
@@ -82,7 +111,7 @@ class SiswaController extends Controller
             'file_jawaban.mimes' => 'Format file harus PDF, DOC, DOCX, JPG, atau PNG.',
         ]);
 
-        $path = $request->file('file_jawaban')->store('pengumpulan_tugas', 'public');
+        $path = $this->simpanBerkasSiswa($request->file('file_jawaban'), 'pengumpulan_tugas', $siswa, $tugas->pengajaran);
         $status = now()->greaterThan($tugas->batas_waktu) ? 'terlambat' : 'tepat_waktu';
 
         PengumpulanTugas::updateOrCreate(
@@ -105,6 +134,7 @@ class SiswaController extends Controller
         $kuis->load(['pengajaran.mapel', 'pengajaran.kelas', 'soalKuis.bankSoal']);
 
         abort_if($kuis->pengajaran->kelas_id !== $siswa->kelas_id, 403);
+        $this->assertMapelAktif($kuis->pengajaran);
 
         $hasil = HasilKuis::where('kuis_id', $kuis->id)->where('siswa_id', $siswa->id)->first();
         $now = now();
@@ -133,8 +163,9 @@ class SiswaController extends Controller
     public function submitKuis(Request $request, Kuis $kuis)
     {
         $siswa = $this->currentSiswa();
-        $kuis->load(['pengajaran', 'soalKuis.bankSoal']);
+        $kuis->load(['pengajaran.mapel', 'soalKuis.bankSoal']);
         abort_if($kuis->pengajaran->kelas_id !== $siswa->kelas_id, 403);
+        $this->assertMapelAktif($kuis->pengajaran);
 
         $now = now();
         if ($now->lt($kuis->jadwal_mulai) || $now->gt($kuis->jadwal_selesai->copy()->addMinutes(2))) {
@@ -179,6 +210,8 @@ class SiswaController extends Controller
             'selesai_pada' => now(),
         ]);
 
+        NilaiService::recalc($kuis->pengajaran_id, $siswa->id);
+
         return redirect()->route('siswa.kuis.show', $kuis)->with('success', 'Kuis berhasil dikumpulkan. Skor Anda: ' . number_format($skor, 2));
     }
 
@@ -191,7 +224,7 @@ class SiswaController extends Controller
             'file_jawaban' => ['required', 'file', 'mimes:pdf,doc,docx,jpg,jpeg,png', 'max:5120'],
         ]);
 
-        $path = $request->file('file_jawaban')->store('remedial', 'public');
+        $path = $this->simpanBerkasSiswa($request->file('file_jawaban'), 'remedial', $siswa, $remedial->nilai->pengajaran);
         $remedial->update(['file_jawaban' => $path, 'status' => 'dikumpulkan']);
 
         return back()->with('success', 'Jawaban remedial berhasil dikumpulkan.');

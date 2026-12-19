@@ -2,354 +2,518 @@
 
 namespace Tests\Feature;
 
+use App\Models\BankSoal;
+use App\Models\Guru;
+use App\Models\Kelas;
+use App\Models\Kuis;
+use App\Models\Mapel;
+use App\Models\Nilai;
+use App\Models\Pengajaran;
+use App\Models\Remedial;
+use App\Models\Siswa;
+use App\Models\SoalKuis;
+use App\Models\TahunAjaran;
+use App\Models\Tugas;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
+use ZipArchive;
 
 class ElearningTest extends TestCase
 {
     use RefreshDatabase;
 
+    private TahunAjaran $tahunAjaran;
+
     protected function setUp(): void
     {
         parent::setUp();
-        $this->seed(\Database\Seeders\DatabaseSeeder::class);
+        Storage::fake('public');
+        $this->tahunAjaran = TahunAjaran::create([
+            'tahun' => '2026/2027',
+            'semester' => 'Ganjil',
+            'is_active' => true,
+        ]);
     }
 
-    private function loginSebagai(string $username, string $password = '123456'): void
+    private function buatUser(string $username, string $role): User
     {
-        $this->post('/login', ['username' => $username, 'password' => $password]);
-        $this->assertAuthenticated();
+        return User::create([
+            'username' => $username,
+            'name' => ucfirst($username),
+            'email' => $username . '@test.sch.id',
+            'password' => Hash::make('123456'),
+            'role' => $role,
+        ]);
     }
 
-    public function test_login_berhasil_untuk_semua_role_dan_gagal_untuk_password_salah(): void
+    private function buatAdmin(): User
     {
-        $this->post('/login', ['username' => 'admin', 'password' => '123456'])->assertRedirect('/');
-        $this->assertAuthenticated();
+        return $this->buatUser('admin', 'admin');
+    }
 
+    private function buatGuru(string $kode = 'T01'): Guru
+    {
+        $user = $this->buatUser(strtolower($kode), 'guru');
+
+        return Guru::create([
+            'user_id' => $user->id,
+            'kode_guru' => $kode,
+            'nama' => 'Guru ' . $kode,
+        ]);
+    }
+
+    private function buatKelas(string $nama = 'XII.1', string $tingkat = 'XII'): Kelas
+    {
+        return Kelas::create(['nama_kelas' => $nama, 'tingkat' => $tingkat]);
+    }
+
+    private function buatMapel(string $nama, bool $aktif): Mapel
+    {
+        return Mapel::create(['nama_mapel' => $nama, 'kkm' => 75, 'aktif_elearning' => $aktif]);
+    }
+
+    private function buatSiswa(Kelas $kelas, string $nis, string $nama): Siswa
+    {
+        $user = $this->buatUser('siswa' . $nis, 'siswa');
+
+        return Siswa::create([
+            'user_id' => $user->id,
+            'kelas_id' => $kelas->id,
+            'nis' => $nis,
+            'nama' => $nama,
+            'jenis_kelamin' => 'L',
+        ]);
+    }
+
+    private function buatPengajaran(Guru $guru, Mapel $mapel, Kelas $kelas, int $kkm = 75): Pengajaran
+    {
+        return Pengajaran::create([
+            'guru_id' => $guru->id,
+            'mapel_id' => $mapel->id,
+            'kelas_id' => $kelas->id,
+            'tahun_ajaran_id' => $this->tahunAjaran->id,
+            'kkm' => $kkm,
+        ]);
+    }
+
+    public function test_login_berhasil_untuk_ketiga_role_dan_gagal_untuk_password_salah(): void
+    {
+        $this->buatAdmin();
+        $guru = $this->buatGuru('T01');
+        $this->buatUser('admin2', 'admin'); // pastikan tidak bentrok
+
+        $this->post('/login', ['username' => 'admin', 'password' => '123456'])
+            ->assertRedirect(route('admin.dashboard'));
+        $this->post('/logout')->assertRedirect(route('login'));
+
+        $this->post('/login', ['username' => strtolower($guru->kode_guru), 'password' => '123456'])
+            ->assertRedirect(route('guru.dashboard'));
         $this->post('/logout');
-        $this->assertGuest();
 
         $this->from('/')->post('/login', ['username' => 'admin', 'password' => 'salah'])
             ->assertRedirect('/')
-            ->assertSessionHasErrors('login');
+            ->assertSessionHasErrors('username');
         $this->assertGuest();
 
-        $this->loginSebagai('4D');
-        $this->get('/')->assertOk()->assertSee('Dashboard Guru');
-    }
-
-    public function test_halaman_login_tidak_lagi_mengisi_kredensial_secara_otomatis(): void
-    {
-        $this->get('/')
-            ->assertOk()
-            ->assertDontSee('value="4D"', false)
-            ->assertDontSee('value="123456"', false);
+        // Tombol login cepat demo mengisi otomatis ketiga akun yang dipakai.
+        $this->get('/')->assertOk()
+            ->assertSee('data-username="admin"', false)
+            ->assertSee('data-username="ahmad.fadhli.azka"', false)
+            ->assertSee('data-password="guru123"', false)
+            ->assertSee('data-password="123456"', false);
     }
 
     public function test_siswa_tidak_bisa_menjalankan_aksi_guru_atau_admin(): void
     {
-        $this->loginSebagai('2024001');
-        $guru = DB::table('guru')->where('kode_guru', '4D')->first();
+        $kelas = $this->buatKelas();
+        $siswa = $this->buatSiswa($kelas, '1001', 'Budi');
 
-        $this->post('/guru/tambah-materi', [
-            'id_pengampu' => 3,
-            'judul' => 'Hack',
-            'file_atau_teks' => 'Hack',
-        ])->assertForbidden();
+        $this->actingAs($siswa->user);
 
-        $this->post('/admin/tambah-guru', [
-            'kode_guru' => 'ZZ',
-            'nama_guru' => 'Hack',
-        ])->assertForbidden();
-
-        $this->post('/guru/update-kkm', ['id_pengampu' => 3, 'kkm' => 10])->assertForbidden();
-        $this->assertDatabaseMissing('materi', ['judul' => 'Hack']);
+        $this->post('/guru/materi', ['pengajaran_id' => 1, 'pertemuan' => 1, 'judul' => 'Hack'])
+            ->assertForbidden();
+        $this->post('/admin/guru', ['kode_guru' => 'ZZ', 'nama' => 'Hack'])
+            ->assertForbidden();
+        $this->assertDatabaseMissing('guru', ['kode_guru' => 'ZZ']);
     }
 
-    public function test_guru_tidak_bisa_mengubah_pengampu_milik_guru_lain(): void
+    public function test_admin_tidak_bisa_membuat_pengajaran_untuk_mapel_nonaktif(): void
     {
-        $this->loginSebagai('4D'); // pengampu Matematika = id_pengampu 3
+        $this->actingAs($this->buatAdmin());
 
-        $this->post('/guru/tambah-materi', [
-            'id_pengampu' => 1, // milik guru 3C (Bahasa Indonesia)
-            'judul' => 'Materi Ilegal',
-            'file_atau_teks' => 'Isi',
-        ])->assertForbidden();
+        $guru = $this->buatGuru();
+        $kelas = $this->buatKelas();
+        $matematika = $this->buatMapel('Matematika', true);
+        $fisika = $this->buatMapel('Fisika', false);
 
-        $this->post('/guru/update-kkm', ['id_pengampu' => 1, 'kkm' => 10])->assertForbidden();
-
-        $this->assertDatabaseMissing('materi', ['judul' => 'Materi Ilegal']);
-        $this->assertDatabaseHas('pengampu_mapel', ['id_pengampu' => 1, 'kkm' => 75]);
-
-        // Guru Bahasa Indonesia (3C) mencoba memberi remedial untuk rekap siswa milik pengampu Matematika (4D)
-        $this->post('/logout');
-        $this->loginSebagai('3C');
-        $this->post('/guru/beri-remedial', ['id_rekap' => 2, 'tugas_remedial' => 'X'])->assertForbidden();
-        $this->assertDatabaseMissing('remedial', ['tugas_remedial' => 'X']);
-    }
-
-    public function test_siswa_tidak_bisa_membaca_materi_atau_mengumpulkan_tugas_kelas_lain(): void
-    {
-        $this->loginSebagai('2024001');
-
-        // Buat pengampu & materi untuk kelas lain (XII.1) langsung di DB
-        $kelasLain = DB::table('kelas')->insertGetId(['nama_kelas' => 'XII.9', 'id_wali_kelas' => null]);
-        $guru = DB::table('guru')->where('kode_guru', '4D')->first();
-        $ta = DB::table('tahun_ajaran')->where('is_active', true)->first();
-
-        $pengampuLain = DB::table('pengampu_mapel')->insertGetId([
-            'id_guru' => $guru->id_guru,
-            'id_mapel' => 3,
-            'id_kelas' => $kelasLain,
-            'id_tahun_ajaran' => $ta->id_tahun_ajaran,
+        $this->post(route('admin.pengajaran.store'), [
+            'guru_id' => $guru->id,
+            'mapel_id' => $fisika->id,
+            'kelas_id' => $kelas->id,
+            'tahun_ajaran_id' => $this->tahunAjaran->id,
             'kkm' => 75,
-        ]);
-        $materiLain = DB::table('materi')->insertGetId([
-            'id_pengampu' => $pengampuLain,
-            'judul' => 'Materi Kelas Lain',
-            'file_atau_teks' => 'Rahasia',
-        ]);
-        $tugasLain = DB::table('tugas')->insertGetId([
-            'id_pengampu' => $pengampuLain,
-            'judul' => 'Tugas Kelas Lain',
-            'deadline' => now()->addDay(),
-        ]);
+        ])->assertSessionHasErrors('mapel_id');
+        $this->assertDatabaseMissing('pengajaran', ['mapel_id' => $fisika->id]);
 
-        $this->post('/siswa/baca-materi', ['id_materi' => $materiLain])->assertForbidden();
-        $this->post('/siswa/kumpul-tugas', [
-            'id_tugas' => $tugasLain,
-            'file_jawaban' => UploadedFile::fake()->create('jawaban.pdf', 100, 'application/pdf'),
-        ])->assertForbidden();
-
-        $this->assertDatabaseMissing('progres_materi', ['id_materi' => $materiLain]);
-        $this->assertDatabaseMissing('pengumpulan_tugas', ['id_tugas' => $tugasLain]);
+        $this->post(route('admin.pengajaran.store'), [
+            'guru_id' => $guru->id,
+            'mapel_id' => $matematika->id,
+            'kelas_id' => $kelas->id,
+            'tahun_ajaran_id' => $this->tahunAjaran->id,
+            'kkm' => 75,
+        ])->assertSessionHas('success');
+        $this->assertDatabaseHas('pengajaran', ['mapel_id' => $matematika->id, 'guru_id' => $guru->id]);
     }
 
-    public function test_kuis_dinilai_otomatis_sekali_dan_rekap_nilai_diperbarui(): void
+    public function test_guru_tidak_bisa_membuat_bank_soal_untuk_mapel_nonaktif(): void
     {
-        $this->loginSebagai('2024002'); // Budi: belum mengerjakan kuis, nilai tugas 66
+        $guru = $this->buatGuru();
+        $kelas = $this->buatKelas();
+        $fisika = $this->buatMapel('Fisika', false);
+        $matematika = $this->buatMapel('Matematika', true);
+        // Pengajaran nonaktif dibuat langsung di DB (simulasi data lama).
+        $this->buatPengajaran($guru, $fisika, $kelas);
+        $this->buatPengajaran($guru, $matematika, $kelas);
 
-        $soals = DB::table('soal_kuis')->where('id_kuis', 1)->orderBy('id_soal')->get();
-        $jawaban = [];
-        foreach ($soals as $s) {
-            $jawaban[$s->id_soal] = $s->kunci_jawaban;
-        }
+        $this->actingAs($guru->user);
 
-        $this->post('/siswa/submit-kuis', ['id_kuis' => 1, 'jawaban' => $jawaban])
-            ->assertRedirect()
-            ->assertSessionHas('success');
-
-        $this->assertDatabaseHas('hasil_kuis', [
-            'id_kuis' => 1,
-            'id_siswa' => 2,
-            'skor_otomatis' => 100,
-        ]);
-
-        // Nilai akhir = (66 + 100) / 2 = 83
-        $rekap = DB::table('rekap_nilai')->where('id_siswa', 2)->where('id_pengampu', 3)->first();
-        $this->assertEquals(100, (float) $rekap->rata_kuis);
-        $this->assertEquals(83, (float) $rekap->nilai_akhir);
-        $this->assertEquals('tuntas', $rekap->status_tuntas);
-
-        // Percobaan kedua harus ditolak, skor tidak berubah
-        $this->post('/siswa/submit-kuis', ['id_kuis' => 1, 'jawaban' => []])->assertSessionHasErrors('kuis');
-        $this->assertSame(1, DB::table('hasil_kuis')->where('id_kuis', 1)->where('id_siswa', 2)->count());
-        $this->assertEquals(100, (float) DB::table('hasil_kuis')->where('id_kuis', 1)->where('id_siswa', 2)->value('skor_otomatis'));
-    }
-
-    public function test_update_kkm_menghitung_ulang_status_ketuntasan(): void
-    {
-        $this->loginSebagai('4D');
-
-        $this->post('/guru/update-kkm', ['id_pengampu' => 3, 'kkm' => 90])->assertRedirect();
-
-        $this->assertDatabaseHas('pengampu_mapel', ['id_pengampu' => 3, 'kkm' => 90]);
-        // Ahmad (88) & Citra (91)
-        $this->assertEquals('wajib_remedial', DB::table('rekap_nilai')->where('id_siswa', 1)->value('status_tuntas'));
-        $this->assertEquals('tuntas', DB::table('rekap_nilai')->where('id_siswa', 3)->value('status_tuntas'));
-    }
-
-    public function test_alur_remedial_dari_pengumpulan_sampai_nilai_akhir_diperbarui(): void
-    {
-        Storage::fake('public');
-        $remedial = DB::table('remedial')
-            ->join('rekap_nilai', 'remedial.id_rekap', '=', 'rekap_nilai.id_rekap')
-            ->where('rekap_nilai.id_siswa', 2)
-            ->select('remedial.*')
-            ->first();
-
-        // 1. Siswa mengumpulkan file remedial
-        $this->loginSebagai('2024002');
-        $this->post('/siswa/kumpul-remedial', [
-            'id_remedial' => $remedial->id_remedial,
-            'file_jawaban' => UploadedFile::fake()->create('remedial.pdf', 200, 'application/pdf'),
-        ])->assertRedirect()->assertSessionHas('success');
-        $this->assertDatabaseHas('remedial', ['id_remedial' => $remedial->id_remedial, 'status' => 'dikumpulkan']);
-        $this->post('/logout');
-
-        // 2. Guru menilai remedial
-        $this->loginSebagai('4D');
-        $this->post('/guru/nilai-remedial', [
-            'id_remedial' => $remedial->id_remedial,
-            'nilai_remedial' => 85,
-        ])->assertRedirect()->assertSessionHas('success');
-
-        $this->assertDatabaseHas('remedial', [
-            'id_remedial' => $remedial->id_remedial,
-            'status' => 'selesai',
-            'nilai_remedial' => 85,
-        ]);
-
-        $rekap = DB::table('rekap_nilai')->where('id_siswa', 2)->where('id_pengampu', 3)->first();
-        $this->assertEquals(85, (float) $rekap->nilai_akhir);
-        $this->assertEquals('tuntas', $rekap->status_tuntas);
-    }
-
-    public function test_guru_tidak_bisa_menilai_remedial_yang_belum_dikumpulkan(): void
-    {
-        $this->loginSebagai('4D');
-        $remedial = DB::table('remedial')->where('status', 'ditugaskan')->first();
-
-        $this->post('/guru/nilai-remedial', [
-            'id_remedial' => $remedial->id_remedial,
-            'nilai_remedial' => 90,
-        ])->assertSessionHasErrors('remedial');
-
-        $this->assertDatabaseHas('remedial', ['id_remedial' => $remedial->id_remedial, 'status' => 'ditugaskan']);
-    }
-
-    public function test_guru_dapat_menambah_soal_ke_kuis_yang_sudah_ada(): void
-    {
-        $this->loginSebagai('4D');
-        $jumlahAwal = DB::table('soal_kuis')->where('id_kuis', 1)->count();
-
-        $this->post('/guru/tambah-kuis', [
-            'id_pengampu' => 3,
-            'id_kuis' => 1,
-            'pertanyaan' => 'Soal tambahan?',
+        $payload = [
+            'jenis' => 'pilihan_ganda',
+            'pertanyaan' => 'Ibu kota?',
             'opsi_a' => 'A',
             'opsi_b' => 'B',
             'opsi_c' => 'C',
             'opsi_d' => 'D',
             'kunci_jawaban' => 'A',
-        ])->assertRedirect()->assertSessionHas('success');
+        ];
 
-        $this->assertSame($jumlahAwal + 1, DB::table('soal_kuis')->where('id_kuis', 1)->count());
-        $this->assertSame(1, DB::table('kuis')->count());
+        $this->post(route('guru.bankSoal.store'), $payload + ['mapel_id' => $fisika->id])
+            ->assertForbidden();
+        $this->assertDatabaseMissing('bank_soal', ['mapel_id' => $fisika->id]);
+
+        $this->post(route('guru.bankSoal.store'), $payload + ['mapel_id' => $matematika->id])
+            ->assertSessionHas('success');
+        $this->assertDatabaseHas('bank_soal', ['mapel_id' => $matematika->id]);
     }
 
-    public function test_guru_dapat_menambah_dan_menghapus_soal_tugas(): void
+    public function test_kuis_dan_tugas_online_masuk_satu_rekap_terpadu(): void
     {
-        $this->loginSebagai('guru matematika');
-        $tugas = DB::table('tugas')->where('judul', 'Latihan Soal Persamaan Kuadrat')->first();
-        $jumlahAwal = DB::table('soal_tugas')->where('id_tugas', $tugas->id_tugas)->count();
+        $guru = $this->buatGuru();
+        $kelas = $this->buatKelas();
+        $matematika = $this->buatMapel('Matematika', true);
+        $pengajaran = $this->buatPengajaran($guru, $matematika, $kelas);
+        $budi = $this->buatSiswa($kelas, '1001', 'Budi');
+        $citra = $this->buatSiswa($kelas, '1002', 'Citra');
 
-        $this->post('/guru/tambah-soal-tugas', [
-            'id_tugas' => $tugas->id_tugas,
-            'pertanyaan' => 'Tentukan himpunan penyelesaian dari x² - 9 = 0.',
-        ])->assertRedirect()->assertSessionHas('success');
+        $bankSoal = BankSoal::create([
+            'guru_id' => $guru->id,
+            'mapel_id' => $matematika->id,
+            'jenis' => 'pilihan_ganda',
+            'pertanyaan' => '2 + 2 = ?',
+            'opsi_a' => '4',
+            'opsi_b' => '3',
+            'opsi_c' => '5',
+            'opsi_d' => '6',
+            'kunci_jawaban' => 'A',
+        ]);
+        $kuis = Kuis::create([
+            'pengajaran_id' => $pengajaran->id,
+            'judul' => 'Kuis 1',
+            'durasi_menit' => 60,
+            'jadwal_mulai' => now()->subMinutes(10),
+            'jadwal_selesai' => now()->addHour(),
+        ]);
+        $soal = SoalKuis::create(['kuis_id' => $kuis->id, 'bank_soal_id' => $bankSoal->id, 'bobot' => 10]);
 
-        $this->assertSame($jumlahAwal + 1, DB::table('soal_tugas')->where('id_tugas', $tugas->id_tugas)->count());
-        $soal = DB::table('soal_tugas')->where('pertanyaan', 'Tentukan himpunan penyelesaian dari x² - 9 = 0.')->first();
+        // Siswa mengerjakan kuis -> skor otomatis & nilai akhir awal = 100.
+        $this->actingAs($budi->user);
+        $this->post(route('siswa.kuis.submit', $kuis), ['jawaban' => [$soal->id => 'A']])
+            ->assertRedirect(route('siswa.kuis.show', $kuis));
+        $this->assertDatabaseHas('hasil_kuis', ['kuis_id' => $kuis->id, 'siswa_id' => $budi->id, 'skor' => 100]);
+        $this->assertDatabaseHas('nilai', ['pengajaran_id' => $pengajaran->id, 'siswa_id' => $budi->id, 'nilai_akhir' => 100]);
 
-        $this->post('/guru/hapus-soal-tugas', ['id_soal_tugas' => $soal->id_soal_tugas])
-            ->assertRedirect()->assertSessionHas('success');
-        $this->assertDatabaseMissing('soal_tugas', ['id_soal_tugas' => $soal->id_soal_tugas]);
-    }
+        // Siswa mengumpulkan tugas -> berkas hierarkis per kelas/mapel/NIS.
+        $tugas = Tugas::create([
+            'pengajaran_id' => $pengajaran->id,
+            'judul' => 'Tugas 1',
+            'deskripsi' => 'Kerjakan',
+            'batas_waktu' => now()->addDay(),
+        ]);
+        $this->post(route('siswa.tugas.kumpul', $tugas), [
+            'file_jawaban' => UploadedFile::fake()->create('jawaban.pdf', 10, 'application/pdf'),
+        ])->assertSessionHas('success');
 
-    public function test_guru_tidak_bisa_menambah_soal_ke_tugas_guru_lain(): void
-    {
-        $this->loginSebagai('guru bahasa indonesia'); // tugas Matematika milik guru 4D
-        $tugas = DB::table('tugas')->where('judul', 'Latihan Soal Persamaan Kuadrat')->first();
+        $pengumpulan = \App\Models\PengumpulanTugas::where('tugas_id', $tugas->id)->where('siswa_id', $budi->id)->firstOrFail();
+        $this->assertStringStartsWith('pengumpulan_tugas/XII.1/Matematika/1001/', $pengumpulan->file_path);
+        Storage::disk('public')->assertExists($pengumpulan->file_path);
 
-        $this->post('/guru/tambah-soal-tugas', [
-            'id_tugas' => $tugas->id_tugas,
-            'pertanyaan' => 'Soal ilegal',
-        ])->assertForbidden();
+        // Guru menilai tugas 80 -> nilai akhir terpadu = (100 + 80) / 2 = 90.
+        $this->actingAs($guru->user);
+        $this->post(route('guru.pengumpulan.nilai', $pengumpulan), ['nilai' => 80, 'komentar' => 'Bagus'])
+            ->assertSessionHas('success');
+        $this->assertDatabaseHas('nilai', ['pengajaran_id' => $pengajaran->id, 'siswa_id' => $budi->id, 'nilai_akhir' => 90]);
 
-        $this->assertDatabaseMissing('soal_tugas', ['pertanyaan' => 'Soal ilegal']);
-    }
-
-    public function test_halaman_guru_menampilkan_daftar_siswa_dan_soal_tugas(): void
-    {
-        $this->loginSebagai('guru matematika');
-
-        $this->get('/?tab=siswa')
+        // Satu tampilan rekap guru menampilkan kedua sumber nilai.
+        $this->get(route('guru.dashboard', ['tab' => 'rekap', 'pengajaran_id' => $pengajaran->id]))
             ->assertOk()
-            ->assertSee('Daftar Siswa')
-            ->assertSee('Ahmad Fauzi');
+            ->assertSee('Rata-rata Tugas Online')
+            ->assertSee('Rata-rata Kuis')
+            ->assertSee('90');
 
-        $this->get('/?tab=tugas')
+        // Tab tugas menandai siswa yang belum mengumpulkan.
+        $this->get(route('guru.dashboard', ['tab' => 'tugas', 'pengajaran_id' => $pengajaran->id]))
             ->assertOk()
-            ->assertSee('Isi Soal Tugas')
-            ->assertSee('Tentukan akar-akar dari persamaan');
-    }
+            ->assertSee('Belum mengumpulkan')
+            ->assertSee('Citra');
 
-    public function test_admin_dapat_menambah_guru_kelas_mapel_dan_siswa(): void
-    {
-        $this->loginSebagai('admin');
-
-        $this->post('/admin/tambah-guru', [
-            'kode_guru' => '26X',
-            'nama_guru' => 'Guru Baru, S.Pd',
-            'tugas_tambahan' => 'Wali Kelas XI.2',
-        ])->assertRedirect()->assertSessionHas('success');
-        $this->assertDatabaseHas('guru', ['kode_guru' => '26X', 'nama_guru' => 'Guru Baru, S.Pd']);
-        $this->assertDatabaseHas('users', ['username' => '26X', 'role' => 'guru']);
-
-        $this->post('/admin/tambah-kelas', ['nama_kelas' => 'XI.2'])->assertRedirect()->assertSessionHas('success');
-        $this->assertDatabaseHas('kelas', ['nama_kelas' => 'XI.2']);
-
-        $this->post('/admin/tambah-mapel', ['nama_mapel' => 'Sejarah', 'kkm_default' => 75])->assertRedirect();
-        $this->assertDatabaseHas('mata_pelajaran', ['nama_mapel' => 'Sejarah']);
-
-        $kelasId = DB::table('kelas')->where('nama_kelas', 'XI.2')->value('id_kelas');
-        $this->post('/admin/tambah-siswa', [
-            'nis' => '2024999',
-            'nama_siswa' => 'Siswa Baru',
-            'id_kelas' => $kelasId,
-        ])->assertRedirect()->assertSessionHas('success');
-        $this->assertDatabaseHas('siswa', ['nis' => '2024999', 'nama_siswa' => 'Siswa Baru']);
-        $this->assertDatabaseHas('users', ['username' => '2024999', 'role' => 'siswa']);
-    }
-
-    public function test_siswa_hanya_melihat_materi_dan_tugas_kelasnya_sendiri(): void
-    {
-        $this->loginSebagai('2024001');
-
-        $this->get('/?tab=materi')
+        // Siswa melihat komponen yang sama di rekap nilainya.
+        $this->actingAs($budi->user);
+        $this->get(route('siswa.dashboard', ['tab' => 'nilai']))
             ->assertOk()
-            ->assertSee('Bab 1: Persamaan dan Fungsi Kuadrat')
-            ->assertSee('Teks Prosedur Kompleks');
-
-        $this->get('/?tab=tugas')->assertOk()->assertSee('Latihan Soal Persamaan Kuadrat');
-        $this->get('/?tab=kuis')->assertOk()->assertSee('Kuis Harian: Akar Persamaan Kuadrat');
-        $this->get('/?tab=nilai')->assertOk()->assertSee('Tuntas');
+            ->assertSee('Rata-rata Tugas Online')
+            ->assertSee('Rata-rata Kuis')
+            ->assertSee('90');
     }
 
-    public function test_halaman_guru_dan_admin_tampil_untuk_role_yang_tepat(): void
+    public function test_komponen_kosong_tidak_dianggap_nol_dan_remedial_memperbarui_rekap(): void
     {
-        $this->loginSebagai('4D');
-        $this->get('/')->assertOk()->assertSee('Rekap Nilai Otomatis');
-        $this->post('/logout');
+        $guru = $this->buatGuru();
+        $kelas = $this->buatKelas();
+        $matematika = $this->buatMapel('Matematika', true);
+        $pengajaran = $this->buatPengajaran($guru, $matematika, $kelas);
+        $dedi = $this->buatSiswa($kelas, '1003', 'Dedi');
 
-        $this->loginSebagai('admin');
-        $this->get('/')->assertOk()->assertSee('Dashboard Admin / Guru TIK');
-        $this->get('/')->assertSee('Daftar Siswa');
+        $this->actingAs($guru->user);
+
+        // Hanya UTS yang diisi -> nilai akhir 60, bukan 60/3 = 20.
+        $this->post(route('guru.nilai.store'), [
+            'pengajaran_id' => $pengajaran->id,
+            'siswa_id' => $dedi->id,
+            'nilai_uts' => 60,
+        ])->assertSessionHas('success');
+        $this->assertDatabaseHas('nilai', ['siswa_id' => $dedi->id, 'nilai_akhir' => 60]);
+
+        $nilai = Nilai::where('siswa_id', $dedi->id)->firstOrFail();
+
+        // Guru menugaskan remedial, siswa mengumpulkan secara daring.
+        $this->post(route('guru.remedial.store'), ['nilai_id' => $nilai->id, 'tugas_remedial' => 'Ulangi bab 1'])
+            ->assertSessionHas('success');
+        $remedial = Remedial::where('nilai_id', $nilai->id)->firstOrFail();
+
+        $this->actingAs($dedi->user);
+        $this->post(route('siswa.remedial.kumpul', $remedial), [
+            'file_jawaban' => UploadedFile::fake()->create('remedial.pdf', 10, 'application/pdf'),
+        ])->assertSessionHas('success');
+        $remedial->refresh();
+        $this->assertStringStartsWith('remedial/XII.1/Matematika/1003/', (string) $remedial->file_jawaban);
+
+        // Guru menginput nilai remedial -> remedial selesai & nilai akhir menjadi 85.
+        $this->actingAs($guru->user);
+        $this->post(route('guru.remedial.nilai', $remedial), ['nilai_remedial' => 85])
+            ->assertSessionHas('success');
+        $this->assertDatabaseHas('remedial', ['id' => $remedial->id, 'status' => 'selesai', 'nilai_remedial' => 85]);
+        $this->assertDatabaseHas('nilai', ['id' => $nilai->id, 'nilai_akhir' => 85]);
     }
 
-    public function test_ekspor_nilai_hanya_untuk_pengampu_milik_guru_sendiri(): void
+    public function test_ekspor_rekap_berupa_xlsx_asli(): void
     {
-        $this->loginSebagai('4D');
+        $guru = $this->buatGuru();
+        $kelas = $this->buatKelas();
+        $matematika = $this->buatMapel('Matematika', true);
+        $pengajaran = $this->buatPengajaran($guru, $matematika, $kelas);
+        $budi = $this->buatSiswa($kelas, '1001', 'Budi');
+        Nilai::create([
+            'pengajaran_id' => $pengajaran->id,
+            'siswa_id' => $budi->id,
+            'nilai_uts' => 80,
+            'nilai_akhir' => 80,
+        ]);
 
-        $response = $this->get('/guru/ekspor-nilai?id_pengampu=3');
+        $this->actingAs($guru->user);
+        $response = $this->get(route('guru.rekap.export', ['pengajaran_id' => $pengajaran->id]));
+
         $response->assertOk();
-        $response->assertHeader('content-type', 'text/csv; charset=UTF-8');
+        $this->assertStringContainsString(
+            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            (string) $response->headers->get('Content-Type')
+        );
+        $this->assertStringContainsString('.xlsx', (string) $response->headers->get('Content-Disposition'));
+        $this->assertStringStartsWith('PK', $response->getContent());
 
-        $this->get('/guru/ekspor-nilai?id_pengampu=1')->assertForbidden();
+        $tmp = tempnam(sys_get_temp_dir(), 'rekap_test_') . '.xlsx';
+        file_put_contents($tmp, $response->getContent());
+        $zip = new ZipArchive();
+        $this->assertTrue($zip->open($tmp) === true);
+        $sheet = $zip->getFromName('xl/worksheets/sheet1.xml');
+        $zip->close();
+        @unlink($tmp);
+        $this->assertStringContainsString('Budi', (string) $sheet);
+        $this->assertStringContainsString('Rata-rata Kuis', (string) $sheet);
+    }
+
+    public function test_mapel_pengajaran_mengikuti_daftar_guru_terpilih(): void
+    {
+        $this->actingAs($this->buatAdmin());
+
+        $guru = $this->buatGuru();
+        $kelas = $this->buatKelas();
+        $matematika = $this->buatMapel('Matematika', true);
+        $kimia = $this->buatMapel('Kimia', true);
+        // Guru ini sudah mengampu Matematika pada daftar pengajaran.
+        $this->buatPengajaran($guru, $matematika, $kelas);
+
+        // Halaman memuat kotak teks mapel (bukan dropdown) + peta guru -> mapelnya.
+        $this->get(route('admin.dashboard', ['tab' => 'pengajaran']))
+            ->assertOk()
+            ->assertSee('id="pengajaran-guru"', false)
+            ->assertSee('id="pengajaran-mapel"', false)
+            ->assertSee('id="pengajaran-mapel-id"', false)
+            ->assertDontSee('<select name="mapel_id"', false)
+            ->assertSee('"nama":"Matematika"', false);
+
+        // Server menolak mapel di luar daftar guru (Kimia).
+        $this->post(route('admin.pengajaran.store'), [
+            'guru_id' => $guru->id,
+            'mapel_id' => $kimia->id,
+            'kelas_id' => $kelas->id,
+            'tahun_ajaran_id' => $this->tahunAjaran->id,
+            'kkm' => 75,
+        ])->assertSessionHasErrors('mapel_id');
+        $this->assertDatabaseMissing('pengajaran', ['guru_id' => $guru->id, 'mapel_id' => $kimia->id]);
+
+        // Mapel sesuai daftar guru (Matematika) tetap dapat disimpan.
+        $this->post(route('admin.pengajaran.store'), [
+            'guru_id' => $guru->id,
+            'mapel_id' => $matematika->id,
+            'kelas_id' => $kelas->id,
+            'tahun_ajaran_id' => $this->tahunAjaran->id,
+            'kkm' => 80,
+        ])->assertSessionHas('success');
+        $this->assertDatabaseHas('pengajaran', ['guru_id' => $guru->id, 'mapel_id' => $matematika->id, 'kkm' => 80]);
+    }
+
+    public function test_guru_dengan_mapel_nonaktif_tidak_bisa_dipasangkan_mapel_aktif_lain(): void
+    {
+        $this->actingAs($this->buatAdmin());
+
+        $guru = $this->buatGuru();
+        $kelas = $this->buatKelas();
+        $kelasLain = $this->buatKelas('XI.1', 'XI');
+        $pkn = $this->buatMapel('PKN', false);
+        $matematika = $this->buatMapel('Matematika', true);
+        // Guru ini hanya mengampu PKN pada daftar pengajaran (di luar 5 fokus).
+        $this->buatPengajaran($guru, $pkn, $kelas);
+
+        // Halaman menampilkan nama mapel guru sebagai teks (bukan dropdown),
+        // dengan PKN terdaftar sebagai mapel non-aktif pada peta guru.
+        $this->get(route('admin.dashboard', ['tab' => 'pengajaran']))
+            ->assertOk()
+            ->assertDontSee('<select name="mapel_id"', false)
+            ->assertSee('"nama":"PKN","aktif":false', false);
+
+        // Mapel aktif lain (Matematika) ditolak karena tidak sesuai daftar guru.
+        $this->post(route('admin.pengajaran.store'), [
+            'guru_id' => $guru->id,
+            'mapel_id' => $matematika->id,
+            'kelas_id' => $kelas->id,
+            'tahun_ajaran_id' => $this->tahunAjaran->id,
+            'kkm' => 75,
+        ])->assertSessionHasErrors('mapel_id');
+        $this->assertDatabaseMissing('pengajaran', ['guru_id' => $guru->id, 'mapel_id' => $matematika->id]);
+
+        // PKN sendiri juga ditolak karena di luar 5 mapel fokus e-learning.
+        $this->post(route('admin.pengajaran.store'), [
+            'guru_id' => $guru->id,
+            'mapel_id' => $pkn->id,
+            'kelas_id' => $kelasLain->id,
+            'tahun_ajaran_id' => $this->tahunAjaran->id,
+            'kkm' => 75,
+        ])->assertSessionHasErrors('mapel_id');
+        $this->assertDatabaseMissing('pengajaran', ['guru_id' => $guru->id, 'mapel_id' => $pkn->id, 'kelas_id' => $kelasLain->id]);
+    }
+
+    public function test_dashboard_siswa_menampilkan_jumlah_dan_semua_tugas(): void
+    {
+        $guru = $this->buatGuru();
+        $kelas = $this->buatKelas();
+        $matematika = $this->buatMapel('Matematika', true);
+        $kimia = $this->buatMapel('Kimia', true);
+        $pengajaranMatematika = $this->buatPengajaran($guru, $matematika, $kelas);
+        $pengajaranKimia = $this->buatPengajaran($guru, $kimia, $kelas);
+        $siswa = $this->buatSiswa($kelas, '1001', 'Budi');
+
+        \App\Models\Materi::create([
+            'pengajaran_id' => $pengajaranMatematika->id,
+            'pertemuan' => 1,
+            'judul' => 'Materi Satu',
+        ]);
+        Kuis::create([
+            'pengajaran_id' => $pengajaranMatematika->id,
+            'judul' => 'Kuis Satu',
+            'durasi_menit' => 30,
+            'jadwal_mulai' => now()->subMinutes(5),
+            'jadwal_selesai' => now()->addHour(),
+        ]);
+        Tugas::create([
+            'pengajaran_id' => $pengajaranMatematika->id,
+            'judul' => 'Tugas Matematika Satu',
+            'batas_waktu' => now()->addDay(),
+        ]);
+        Tugas::create([
+            'pengajaran_id' => $pengajaranKimia->id,
+            'judul' => 'Tugas Kimia Satu',
+            'batas_waktu' => now()->addDays(2),
+        ]);
+
+        $this->actingAs($siswa->user);
+
+        // Dashboard default (Beranda): kartu jumlah + semua tugas lintas mapel.
+        $this->get(route('siswa.dashboard'))
+            ->assertOk()
+            ->assertSee('Jumlah Mapel')
+            ->assertSee('Jumlah Materi')
+            ->assertSee('Jumlah Tugas')
+            ->assertSee('Jumlah Kuis')
+            ->assertSee('Semua Tugas yang Ditugaskan')
+            ->assertSee('2 tugas')
+            ->assertSee('Tugas Matematika Satu')
+            ->assertSee('Tugas Kimia Satu')
+            ->assertSee('Belum dikumpulkan')
+            ->assertSee('Mata Pelajaran Saya');
+    }
+
+    public function test_admin_dapat_mengedit_data_master(): void
+    {
+        $this->actingAs($this->buatAdmin());
+
+        $guru = $this->buatGuru('T01');
+        $this->put(route('admin.guru.update', $guru), [
+            'kode_guru' => 'T01',
+            'nama' => 'Guru Revisi',
+            'nip' => '12345',
+        ])->assertSessionHas('success');
+        $this->assertDatabaseHas('guru', ['id' => $guru->id, 'nama' => 'Guru Revisi', 'nip' => '12345']);
+        $this->assertDatabaseHas('users', ['id' => $guru->user_id, 'name' => 'Guru Revisi']);
+
+        $kelasLama = $this->buatKelas('XII.1', 'XII');
+        $kelasBaru = $this->buatKelas('XI.2', 'XI');
+        $siswa = $this->buatSiswa($kelasLama, '1001', 'Budi');
+        $this->put(route('admin.siswa.update', $siswa), [
+            'nama' => 'Budi Revisi',
+            'kelas_id' => $kelasBaru->id,
+            'jenis_kelamin' => 'P',
+        ])->assertSessionHas('success');
+        $this->assertDatabaseHas('siswa', ['id' => $siswa->id, 'nama' => 'Budi Revisi', 'kelas_id' => $kelasBaru->id, 'jenis_kelamin' => 'P']);
+
+        $this->put(route('admin.kelas.update', $kelasLama), [
+            'nama_kelas' => 'XII.9',
+            'tingkat' => 'XII',
+            'wali_kelas_id' => $guru->id,
+        ])->assertSessionHas('success');
+        $this->assertDatabaseHas('kelas', ['id' => $kelasLama->id, 'nama_kelas' => 'XII.9', 'wali_kelas_id' => $guru->id]);
     }
 }

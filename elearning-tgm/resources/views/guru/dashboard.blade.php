@@ -317,6 +317,10 @@
               @empty
                 <p class="text-xs text-slate-400">Belum ada siswa yang mengumpulkan.</p>
               @endforelse
+              @php($belumKumpul = $siswaKelas->whereNotIn('id', $t->pengumpulan->pluck('siswa_id')->all()))
+              @if($belumKumpul->isNotEmpty())
+                <p class="text-xs text-amber-700">Belum mengumpulkan ({{ $belumKumpul->count() }}): {{ $belumKumpul->pluck('nama')->join(', ') }}</p>
+              @endif
             </div>
           </div>
         @empty
@@ -513,20 +517,22 @@
       <div class="p-4 border-b flex flex-col sm:flex-row sm:items-center justify-between gap-2">
         <div>
           <h3 class="font-bold text-slate-800">Rekap Nilai — {{ $pengajaran->mapel->nama_mapel }} ({{ $pengajaran->kelas->nama_kelas }})</h3>
-          <p class="text-xs text-slate-500">KKM: {{ $pengajaran->kkm }}. Nilai akhir = rata-rata (Tugas/Luring, UTS, UAS).</p>
+          <p class="text-xs text-slate-500">KKM: {{ $pengajaran->kkm }}. Nilai akhir = rata-rata komponen yang tersedia (tugas online, kuis, tugas/luring, UTS, UAS); nilai remedial tertinggi menggantikan bila lebih tinggi.</p>
         </div>
-        <a href="{{ route('guru.rekap.export', ['pengajaran_id' => $pengajaran?->id]) }}" class="inline-flex items-center gap-2 text-xs bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg font-semibold">Ekspor Excel (CSV)</a>
+        <a href="{{ route('guru.rekap.export', ['pengajaran_id' => $pengajaran?->id]) }}" class="inline-flex items-center gap-2 text-xs bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg font-semibold">Ekspor Excel (.xlsx)</a>
       </div>
       <div class="overflow-x-auto">
         <table class="w-full text-left text-xs sm:text-sm">
           <thead class="bg-slate-50 border-b"><tr>
-            <th class="p-2.5">NIS</th><th class="p-2.5">Nama</th><th class="p-2.5">Tugas/Luring</th><th class="p-2.5">UTS</th><th class="p-2.5">UAS</th><th class="p-2.5">Akhir</th><th class="p-2.5">Status</th><th class="p-2.5">Aksi</th>
+            <th class="p-2.5">NIS</th><th class="p-2.5">Nama</th><th class="p-2.5">Rata-rata Tugas Online</th><th class="p-2.5">Rata-rata Kuis</th><th class="p-2.5">Tugas/Luring</th><th class="p-2.5">UTS</th><th class="p-2.5">UAS</th><th class="p-2.5">Remedial Terbaik</th><th class="p-2.5">Akhir</th><th class="p-2.5">Status</th><th class="p-2.5">Aksi</th>
           </tr></thead>
           <tbody class="divide-y">
             @forelse($rekapRows as $row)
               <tr>
                 <td class="p-2.5">{{ $row->siswa->nis }}</td>
                 <td class="p-2.5 font-medium">{{ $row->siswa->nama }}</td>
+                <td class="p-2.5">{{ $row->rata_tugas ?? '-' }}</td>
+                <td class="p-2.5">{{ $row->rata_kuis ?? '-' }}</td>
                 <td class="p-2.5">
                   <form id="nilai-{{ $row->siswa->id }}" method="POST" action="{{ route('guru.nilai.store') }}">
                     @csrf
@@ -537,18 +543,19 @@
                 </td>
                 <td class="p-2.5"><input form="nilai-{{ $row->siswa->id }}" type="number" step="0.01" min="0" max="100" name="nilai_uts" value="{{ $row->nilai->nilai_uts ?? '' }}" class="w-20 border rounded px-2 py-1" /></td>
                 <td class="p-2.5"><input form="nilai-{{ $row->siswa->id }}" type="number" step="0.01" min="0" max="100" name="nilai_uas" value="{{ $row->nilai->nilai_uas ?? '' }}" class="w-20 border rounded px-2 py-1" /></td>
-                <td class="p-2.5 font-semibold">{{ $row->nilai->nilai_akhir ?? '-' }}</td>
+                <td class="p-2.5">{{ $row->remedial_terbaik ?? '-' }}</td>
+                <td class="p-2.5 font-semibold">{{ $row->nilai && ($row->nilai->nilai_akhir || $row->rata_tugas !== null || $row->rata_kuis !== null) ? $row->nilai->nilai_akhir : '-' }}</td>
                 <td class="p-2.5">
-                  @if($row->nilai)
+                  @if($row->nilai && ($row->nilai->nilai_akhir || $row->rata_tugas !== null || $row->rata_kuis !== null || $row->remedial_terbaik !== null))
                     <span class="text-xs font-semibold {{ $row->tuntas ? 'text-emerald-700' : 'text-red-600' }}">{{ $row->tuntas ? 'Tuntas' : 'Remedial' }}</span>
                   @else
-                    <span class="text-xs text-slate-400">Belum ada</span>
+                    <span class="text-xs text-slate-400">Belum ada nilai</span>
                   @endif
                 </td>
                 <td class="p-2.5"><button form="nilai-{{ $row->siswa->id }}" type="submit" class="text-xs bg-[#0d3b66] text-white px-3 py-1 rounded-lg">Simpan</button></td>
               </tr>
             @empty
-              <tr><td colspan="8" class="p-4 text-center text-slate-500">Belum ada siswa di kelas ini.</td></tr>
+              <tr><td colspan="11" class="p-4 text-center text-slate-500">Belum ada siswa di kelas ini.</td></tr>
             @endforelse
           </tbody>
         </table>
@@ -592,7 +599,7 @@
                       <option value="dikumpulkan" {{ $rem->status==='dikumpulkan'?'selected':'' }}>Dikumpulkan</option>
                       <option value="selesai" {{ $rem->status==='selesai'?'selected':'' }}>Selesai</option>
                     </select>
-                    <button class="bg-emerald-600 text-white px-3 py-1 rounded-lg font-semibold">Simpan</button>
+                    <button class="bg-emerald-600 text-white px-3 py-1 rounded-lg font-semibold">Simpan &amp; Selesaikan Remedial</button>
                   </form>
                 </div>
               @endforeach
@@ -612,7 +619,7 @@
           <p class="text-xs text-slate-500">Rekap nilai akhir siswa per mata pelajaran.</p>
         </div>
         @if($waliKelas)
-          <a href="{{ route('guru.rekapWali.export') }}" class="inline-flex items-center gap-2 text-xs bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg font-semibold">Ekspor Excel (CSV)</a>
+          <a href="{{ route('guru.rekapWali.export') }}" class="inline-flex items-center gap-2 text-xs bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg font-semibold">Ekspor Excel (.xlsx)</a>
         @endif
       </div>
       @if(!$waliKelas)

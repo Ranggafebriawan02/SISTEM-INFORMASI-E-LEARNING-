@@ -16,15 +16,27 @@ class AuthController extends Controller
             return $this->redirectByRole(Auth::user()->role);
         }
 
-        $admin = User::where('role', 'admin')->first();
-        $guru = Guru::with('user')->orderBy('id')->first();
-        $siswa = Siswa::with('user')->orderBy('id')->first();
-
-        $quickLogins = [
-            ['label' => 'Admin', 'username' => $admin?->username ?? 'admin', 'password' => '123456'],
-            ['label' => 'Guru', 'username' => $guru?->user?->username ?? 'zaenudin', 'password' => 'guru123'],
-            ['label' => 'Siswa', 'username' => $siswa?->user?->username ?? '', 'password' => '123456'],
+        // Akun demo untuk tombol login cepat (mengisi otomatis username + kata sandi).
+        // Bila akun demo belum ada di DB, dipakai akun pertama per role sebagai cadangan.
+        $pertamaPerRole = [
+            'admin' => User::where('role', 'admin')->first()?->username,
+            'guru' => Guru::with('user')->orderBy('id')->first()?->user?->username,
+            'siswa' => Siswa::with('user')->orderBy('id')->first()?->user?->username,
         ];
+
+        $akunDemo = [
+            ['label' => 'Admin', 'role' => 'admin', 'username' => 'admin', 'password' => '123456'],
+            ['label' => 'Guru', 'role' => 'guru', 'username' => 'zaenudin', 'password' => 'guru123'],
+            ['label' => 'Siswa', 'role' => 'siswa', 'username' => 'ahmad.fadhli.azka', 'password' => '123456'],
+        ];
+
+        $quickLogins = collect($akunDemo)->map(fn ($akun) => [
+            'label' => $akun['label'],
+            'username' => User::where('username', $akun['username'])->exists()
+                ? $akun['username']
+                : ($pertamaPerRole[$akun['role']] ?? $akun['username']),
+            'password' => $akun['password'],
+        ])->all();
 
         return view('auth.login', compact('quickLogins'));
     }
