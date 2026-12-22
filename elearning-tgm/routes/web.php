@@ -26,8 +26,6 @@ Route::middleware(['auth', 'role:admin'])->prefix('admin')->name('admin.')->grou
     Route::post('/siswa', [AdminController::class, 'storeSiswa'])->name('siswa.store');
     Route::put('/siswa/{siswa}', [AdminController::class, 'updateSiswa'])->name('siswa.update');
     Route::delete('/siswa/{siswa}', [AdminController::class, 'destroySiswa'])->name('siswa.destroy');
-    Route::post('/siswa/import', [AdminController::class, 'importSiswa'])->name('siswa.import');
-    Route::post('/siswa/kenaikan-kelas', [AdminController::class, 'kenaikanKelas'])->name('siswa.kenaikanKelas');
 
     Route::post('/kelas', [AdminController::class, 'storeKelas'])->name('kelas.store');
     Route::put('/kelas/{kelas}', [AdminController::class, 'updateKelas'])->name('kelas.update');
@@ -41,9 +39,8 @@ Route::middleware(['auth', 'role:admin'])->prefix('admin')->name('admin.')->grou
     Route::delete('/pengajaran/{pengajaran}', [AdminController::class, 'destroyPengajaran'])->name('pengajaran.destroy');
 
     Route::post('/users/{user}/reset-password', [AdminController::class, 'resetPassword'])->name('users.resetPassword');
-
-    Route::post('/pengumuman', [AdminController::class, 'storePengumuman'])->name('pengumuman.store');
-    Route::delete('/pengumuman/{pengumuman}', [AdminController::class, 'destroyPengumuman'])->name('pengumuman.destroy');
+    Route::patch('/profil', [AdminController::class, 'updateProfil'])->name('profil.update');
+    Route::put('/password', [AdminController::class, 'updatePassword'])->name('password.update');
 });
 
 // Rute Guru
@@ -66,21 +63,26 @@ Route::middleware(['auth', 'role:guru'])->prefix('guru')->name('guru.')->group(f
     Route::post('/nilai', [GuruController::class, 'storeNilai'])->name('nilai.store');
     Route::get('/rekap/export', [GuruController::class, 'exportRekap'])->name('rekap.export');
     Route::get('/rekap-wali/export', [GuruController::class, 'exportRekapWali'])->name('rekapWali.export');
+    Route::get('/rapor/{siswa}', [GuruController::class, 'showRapor'])->name('rapor.show');
 
     Route::post('/remedial', [GuruController::class, 'storeRemedial'])->name('remedial.store');
     Route::post('/remedial/{remedial}/nilai', [GuruController::class, 'nilaiRemedial'])->name('remedial.nilai');
 
     Route::post('/absensi', [GuruController::class, 'storeAbsensi'])->name('absensi.store');
 
-    Route::post('/pengumuman', [GuruController::class, 'storePengumuman'])->name('pengumuman.store');
-    Route::delete('/pengumuman/{pengumuman}', [GuruController::class, 'destroyPengumuman'])->name('pengumuman.destroy');
+    Route::patch('/profil', [GuruController::class, 'updateProfil'])->name('profil.update');
+    Route::put('/password', [GuruController::class, 'updatePassword'])->name('password.update');
 });
 
 // Rute Siswa
 Route::middleware(['auth', 'role:siswa'])->prefix('siswa')->name('siswa.')->group(function () {
     Route::get('/dashboard', [SiswaController::class, 'dashboard'])->name('dashboard');
     Route::post('/tugas/{tugas}/kumpul', [SiswaController::class, 'kumpulTugas'])->name('tugas.kumpul');
+    Route::delete('/tugas/{tugas}/pengumpulan', [SiswaController::class, 'hapusPengumpulan'])->name('tugas.hapusPengumpulan');
     Route::get('/kuis/{kuis}', [SiswaController::class, 'showKuis'])->name('kuis.show');
     Route::post('/kuis/{kuis}/submit', [SiswaController::class, 'submitKuis'])->name('kuis.submit');
     Route::post('/remedial/{remedial}/kumpul', [SiswaController::class, 'kumpulRemedial'])->name('remedial.kumpul');
+    Route::get('/rapor', [SiswaController::class, 'showRapor'])->name('rapor.show');
+    Route::patch('/profil', [SiswaController::class, 'updateProfil'])->name('profil.update');
+    Route::put('/password', [SiswaController::class, 'updatePassword'])->name('password.update');
 });

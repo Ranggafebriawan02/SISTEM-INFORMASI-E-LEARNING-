@@ -11,17 +11,30 @@ use Illuminate\Support\Facades\DB;
 /**
  * Menghitung nilai akhir terpadu per siswa per pengajaran.
  *
- * Komponen (hanya yang sudah ada / tidak null yang dihitung):
- *  - rata-rata nilai tugas online (pengumpulan_tugas.nilai)
- *  - rata-rata skor kuis (hasil_kuis.skor)
- *  - nilai_tugas_luring, nilai_uts, nilai_uas (input manual guru)
+ * Empat komponen utama:
+ *  - Nilai Tugas: gabungan rata-rata tugas online (pengumpulan_tugas.nilai)
+ *    dan nilai_tugas_luring (input manual guru), dirata-ratakan bila keduanya ada.
+ *  - Nilai Ulangan Harian: rata-rata skor kuis (hasil_kuis.skor).
+ *  - Nilai UTS: input manual guru (nilai.nilai_uts).
+ *  - Nilai UAS: input manual guru (nilai.nilai_uas).
  *
- * nilai_akhir = rata-rata komponen yang tersedia.
- * Jika ada nilai remedial berstatus "selesai" yang lebih tinggi,
- * nilai remedial tertinggi itulah yang menjadi nilai akhir.
+ * nilai_akhir = jumlah komponen berbobot (self::BOBOT_PERSEN), dan hanya
+ * dihitung bila keempat komponen terisi. Bila belum lengkap, nilai_akhir
+ * disimpan 0 (artinya belum ada nilai akhir) — satu tugas yang dinilai
+ * tidak langsung menjadi nilai akhir.
+ * Remedial selesai yang lebih tinggi dari nilai akhir menggantikan nilai
+ * akhir, hanya bila komponen sudah lengkap.
  */
 class NilaiService
 {
+    /** Bobot tiap komponen utama (%) untuk nilai akhir semester. */
+    public const BOBOT_PERSEN = [
+        'tugas' => 25,
+        'harian' => 25,
+        'uts' => 25,
+        'uas' => 25,
+    ];
+
     public static function rataTugas(int $pengajaranId, int $siswaId): ?float
     {
         $avg = PengumpulanTugas::where('siswa_id', $siswaId)
@@ -39,6 +52,42 @@ class NilaiService
             ->avg('skor');
 
         return $avg === null ? null : round((float) $avg, 2);
+    }
+
+    /**
+     * Gabungan Nilai Tugas: rata-rata tugas online + tugas luring.
+     * Bila hanya satu yang terisi, nilai itulah Nilai Tugas.
+     */
+    public static function gabungNilaiTugas(?float $tugasOnline, ?float $tugasLuring): ?float
+    {
+        $tersedia = array_filter([$tugasOnline, $tugasLuring], fn ($v) => $v !== null);
+
+        return $tersedia === [] ? null : round(array_sum($tersedia) / count($tersedia), 2);
+    }
+
+    /** Keempat komponen utama harus terisi agar nilai akhir semester dapat dihitung. */
+    public static function komponenLengkap(?float $nilaiTugas, ?float $nilaiHarian, ?float $nilaiUts, ?float $nilaiUas): bool
+    {
+        return !in_array(null, [$nilaiTugas, $nilaiHarian, $nilaiUts, $nilaiUas], true);
+    }
+
+    /**
+     * Nilai akhir semester berbobot dari empat komponen utama.
+     * Mengembalikan null bila komponen belum lengkap.
+     */
+    public static function hitungAkhir(?float $nilaiTugas, ?float $nilaiHarian, ?float $nilaiUts, ?float $nilaiUas): ?float
+    {
+        if (!self::komponenLengkap($nilaiTugas, $nilaiHarian, $nilaiUts, $nilaiUas)) {
+            return null;
+        }
+
+        return round(
+            $nilaiTugas * self::BOBOT_PERSEN['tugas'] / 100
+            + $nilaiHarian * self::BOBOT_PERSEN['harian'] / 100
+            + $nilaiUts * self::BOBOT_PERSEN['uts'] / 100
+            + $nilaiUas * self::BOBOT_PERSEN['uas'] / 100,
+            2
+        );
     }
 
     public static function remedialTerbaikDariNilai(Nilai $nilai): ?float
@@ -84,7 +133,18 @@ class NilaiService
             ->map(fn ($v) => round((float) $v, 2))
             ->toArray();
 
-        return ['rata_tugas' => $rataTugas, 'rata_kuis' => $rataKuis, 'remedial' => $remedial];
+        $luring = Nilai::where('pengajaran_id', $pengajaranId)
+            ->whereNotNull('nilai_tugas_luring')
+            ->pluck('nilai_tugas_luring', 'siswa_id')
+            ->map(fn ($v) => round((float) $v, 2))
+            ->toArray();
+
+        $nilaiTugas = [];
+        foreach (array_unique(array_merge(array_keys($rataTugas), array_keys($luring))) as $sid) {
+            $nilaiTugas[$sid] = self::gabungNilaiTugas($rataTugas[$sid] ?? null, $luring[$sid] ?? null);
+        }
+
+        return ['rata_tugas' => $rataTugas, 'rata_kuis' => $rataKuis, 'remedial' => $remedial, 'nilai_tugas' => $nilaiTugas];
     }
 
     /**
@@ -97,9 +157,12 @@ class NilaiService
         $hasil = [];
         foreach ($pengajaranIds as $pengajaranId) {
             $pengajaranId = (int) $pengajaranId;
+            $rataTugas = self::rataTugas($pengajaranId, $siswaId);
+            $luring = Nilai::where('pengajaran_id', $pengajaranId)->where('siswa_id', $siswaId)->value('nilai_tugas_luring');
             $hasil[$pengajaranId] = [
-                'rata_tugas' => self::rataTugas($pengajaranId, $siswaId),
+                'rata_tugas' => $rataTugas,
                 'rata_kuis' => self::rataKuis($pengajaranId, $siswaId),
+                'nilai_tugas' => self::gabungNilaiTugas($rataTugas, $luring !== null ? (float) $luring : null),
                 'remedial' => null,
             ];
         }
@@ -136,22 +199,19 @@ class NilaiService
 
         $komponen = self::komponenUntukPengajaran($pengajaranId);
 
-        $tersedia = array_filter([
-            $komponen['rata_tugas'][$siswaId] ?? null,
+        $akhir = self::hitungAkhir(
+            $komponen['nilai_tugas'][$siswaId] ?? null,
             $komponen['rata_kuis'][$siswaId] ?? null,
-            $nilai->nilai_tugas_luring !== null ? (float) $nilai->nilai_tugas_luring : null,
             $nilai->nilai_uts !== null ? (float) $nilai->nilai_uts : null,
             $nilai->nilai_uas !== null ? (float) $nilai->nilai_uas : null,
-        ], fn ($v) => $v !== null);
-
-        $akhir = $tersedia === [] ? 0.0 : round(array_sum($tersedia) / count($tersedia), 2);
+        );
 
         $remedialTerbaik = $komponen['remedial'][$siswaId] ?? null;
-        if ($remedialTerbaik !== null && $remedialTerbaik > $akhir) {
+        if ($akhir !== null && $remedialTerbaik !== null && $remedialTerbaik > $akhir) {
             $akhir = $remedialTerbaik;
         }
 
-        $nilai->update(['nilai_akhir' => $akhir]);
+        $nilai->update(['nilai_akhir' => $akhir ?? 0]);
 
         return $nilai->refresh();
     }

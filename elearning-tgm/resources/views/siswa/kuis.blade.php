@@ -2,20 +2,12 @@
 
 @section('title', 'Kuis – SPADA SMA TGM')
 
-@section('sidebar')
-<aside id="mobile-sidebar" class="hidden lg:block w-full lg:w-64 shrink-0 space-y-3">
-  <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-3 space-y-1">
-    <p class="text-[11px] font-bold uppercase tracking-wider text-slate-400 px-2 py-1">Menu Siswa</p>
-    <a href="{{ route('siswa.dashboard', ['tab' => 'kuis']) }}"
-      class="flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium bg-[#0d3b66] text-white">
-      <span>←</span> Kembali ke Daftar Kuis
-    </a>
-  </div>
-</aside>
-@endsection
+@section('breadcrumb', 'Kuis')
+@section('page_title', $kuis->judul)
+@section('page_subtitle', $kuis->pengajaran->mapel->nama_mapel . ' • Kelas ' . $kuis->pengajaran->kelas->nama_kelas)
 
 @section('content')
-  <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+  <div class="card p-4 flex flex-col sm:flex-row sm:items-start justify-between gap-3">
     <div>
       <p class="text-xs text-slate-500">{{ $kuis->pengajaran->mapel->nama_mapel }} • Kelas {{ $kuis->pengajaran->kelas->nama_kelas }}</p>
       <h2 class="font-bold text-slate-900 text-lg">{{ $kuis->judul }}</h2>
@@ -36,7 +28,7 @@
   </div>
 
   @if($hasil)
-    <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-4">
+    <div class="card p-5 space-y-4">
       <div class="p-3 rounded-lg bg-slate-50 border border-slate-200 text-sm">
         <p class="font-semibold text-slate-800">Kuis sudah dikerjakan.</p>
         <p class="text-xs text-slate-500">Selesai pada: {{ $hasil->selesai_pada ? \Carbon\Carbon::parse($hasil->selesai_pada)->format('d M Y H:i') : '-' }}</p>
@@ -80,13 +72,13 @@
         </div>
       @endforeach
 
-      <a href="{{ route('siswa.dashboard', ['tab' => 'kuis']) }}" class="inline-block text-xs bg-slate-100 hover:bg-slate-200 px-4 py-2 rounded-lg font-semibold">Kembali ke Daftar Kuis</a>
+      <a href="{{ route('siswa.dashboard', ['tab' => 'mapel']) }}" class="btn-ghost !min-h-[36px] !px-3 !text-xs">Kembali ke Daftar Mata Pelajaran</a>
     </div>
 
   @else
-    <form id="form-kuis" method="POST" action="{{ route('siswa.kuis.submit', $kuis) }}" class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-5">
+    <form id="form-kuis" method="POST" action="{{ route('siswa.kuis.submit', $kuis) }}" class="card p-5 space-y-5">
       @csrf
-      <div class="p-3 rounded-lg bg-blue-50 border border-blue-200 text-xs text-blue-800">
+      <div class="p-3 rounded-lg bg-indigo-50 border border-indigo-200 text-xs text-indigo-800">
         Jawaban akan dinilai otomatis saat Anda menekan <strong>Kumpulkan</strong>. Kuis juga akan otomatis dikumpulkan saat waktu habis.
       </div>
 
@@ -112,8 +104,8 @@
       @endforeach
 
       <div class="flex items-center justify-between gap-3 pt-2">
-        <a href="{{ route('siswa.dashboard', ['tab' => 'kuis']) }}" class="text-xs text-slate-500 hover:underline">Kembali</a>
-        <button type="submit" class="bg-[#0d3b66] hover:bg-[#144d82] text-white text-sm px-5 py-2.5 rounded-lg font-semibold">Kumpulkan Kuis</button>
+        <a href="{{ route('siswa.dashboard', ['tab' => 'mapel']) }}" class="btn-ghost !min-h-[36px] !px-3 !text-xs">Kembali</a>
+        <button type="submit" class="btn-primary">Kumpulkan Kuis</button>
       </div>
     </form>
 

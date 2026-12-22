@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 class Siswa extends Model
 {
     protected $table = 'siswa';
-    protected $fillable = ['user_id', 'kelas_id', 'nis', 'nama', 'jenis_kelamin'];
+    protected $fillable = ['user_id', 'kelas_id', 'nis', 'nama', 'jenis_kelamin', 'no_hp', 'alamat'];
 
     public function user()
     {

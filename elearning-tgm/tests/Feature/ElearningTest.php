@@ -229,12 +229,12 @@ class ElearningTest extends TestCase
         ]);
         $soal = SoalKuis::create(['kuis_id' => $kuis->id, 'bank_soal_id' => $bankSoal->id, 'bobot' => 10]);
 
-        // Siswa mengerjakan kuis -> skor otomatis & nilai akhir awal = 100.
+        // Siswa mengerjakan kuis -> skor masuk komponen Ulangan Harian; nilai akhir masih 0 (komponen belum lengkap).
         $this->actingAs($budi->user);
         $this->post(route('siswa.kuis.submit', $kuis), ['jawaban' => [$soal->id => 'A']])
             ->assertRedirect(route('siswa.kuis.show', $kuis));
         $this->assertDatabaseHas('hasil_kuis', ['kuis_id' => $kuis->id, 'siswa_id' => $budi->id, 'skor' => 100]);
-        $this->assertDatabaseHas('nilai', ['pengajaran_id' => $pengajaran->id, 'siswa_id' => $budi->id, 'nilai_akhir' => 100]);
+        $this->assertDatabaseHas('nilai', ['pengajaran_id' => $pengajaran->id, 'siswa_id' => $budi->id, 'nilai_akhir' => 0]);
 
         // Siswa mengumpulkan tugas -> berkas hierarkis per kelas/mapel/NIS.
         $tugas = Tugas::create([
@@ -251,18 +251,27 @@ class ElearningTest extends TestCase
         $this->assertStringStartsWith('pengumpulan_tugas/XII.1/Matematika/1001/', $pengumpulan->file_path);
         Storage::disk('public')->assertExists($pengumpulan->file_path);
 
-        // Guru menilai tugas 80 -> nilai akhir terpadu = (100 + 80) / 2 = 90.
+        // Guru menilai tugas 80 -> masuk komponen Nilai Tugas; nilai akhir masih 0 (UTS/UAS belum terisi).
         $this->actingAs($guru->user);
         $this->post(route('guru.pengumpulan.nilai', $pengumpulan), ['nilai' => 80, 'komentar' => 'Bagus'])
             ->assertSessionHas('success');
-        $this->assertDatabaseHas('nilai', ['pengajaran_id' => $pengajaran->id, 'siswa_id' => $budi->id, 'nilai_akhir' => 90]);
+        $this->assertDatabaseHas('nilai', ['pengajaran_id' => $pengajaran->id, 'siswa_id' => $budi->id, 'nilai_akhir' => 0]);
+
+        // Guru mengisi UTS 90 & UAS 80 -> komponen lengkap, nilai akhir = (80 + 100 + 90 + 80) / 4 = 87.5.
+        $this->post(route('guru.nilai.store'), [
+            'pengajaran_id' => $pengajaran->id,
+            'siswa_id' => $budi->id,
+            'nilai_uts' => 90,
+            'nilai_uas' => 80,
+        ])->assertSessionHas('success');
+        $this->assertDatabaseHas('nilai', ['pengajaran_id' => $pengajaran->id, 'siswa_id' => $budi->id, 'nilai_akhir' => 87.5]);
 
         // Satu tampilan rekap guru menampilkan kedua sumber nilai.
         $this->get(route('guru.dashboard', ['tab' => 'rekap', 'pengajaran_id' => $pengajaran->id]))
             ->assertOk()
-            ->assertSee('Rata-rata Tugas Online')
-            ->assertSee('Rata-rata Kuis')
-            ->assertSee('90');
+            ->assertSee('Nilai<br>Tugas', false)
+            ->assertSee('Ulangan<br>Harian', false)
+            ->assertSee('87.5');
 
         // Tab tugas menandai siswa yang belum mengumpulkan.
         $this->get(route('guru.dashboard', ['tab' => 'tugas', 'pengajaran_id' => $pengajaran->id]))
@@ -274,9 +283,9 @@ class ElearningTest extends TestCase
         $this->actingAs($budi->user);
         $this->get(route('siswa.dashboard', ['tab' => 'nilai']))
             ->assertOk()
-            ->assertSee('Rata-rata Tugas Online')
-            ->assertSee('Rata-rata Kuis')
-            ->assertSee('90');
+            ->assertSee('Nilai Tugas')
+            ->assertSee('Ulangan Harian')
+            ->assertSee('87.5');
     }
 
     public function test_komponen_kosong_tidak_dianggap_nol_dan_remedial_memperbarui_rekap(): void
@@ -289,11 +298,49 @@ class ElearningTest extends TestCase
 
         $this->actingAs($guru->user);
 
-        // Hanya UTS yang diisi -> nilai akhir 60, bukan 60/3 = 20.
+        // Hanya UTS yang diisi -> komponen belum lengkap, nilai akhir masih 0 (bukan langsung 60).
         $this->post(route('guru.nilai.store'), [
             'pengajaran_id' => $pengajaran->id,
             'siswa_id' => $dedi->id,
             'nilai_uts' => 60,
+        ])->assertSessionHas('success');
+        $this->assertDatabaseHas('nilai', ['siswa_id' => $dedi->id, 'nilai_akhir' => 0]);
+
+        // Lengkapi komponen lain: tugas online 60, ulangan harian (kuis) 60, luring 60, UAS 60 -> nilai akhir 60.
+        $tugasDedi = Tugas::create([
+            'pengajaran_id' => $pengajaran->id,
+            'judul' => 'Tugas Dedi',
+            'deskripsi' => 'Kerjakan',
+            'batas_waktu' => now()->addDay(),
+        ]);
+        \App\Models\PengumpulanTugas::create([
+            'tugas_id' => $tugasDedi->id,
+            'siswa_id' => $dedi->id,
+            'file_path' => 'tes.pdf',
+            'status' => 'tepat_waktu',
+            'nilai' => 60,
+            'dikumpulkan_pada' => now(),
+        ]);
+        $kuisDedi = Kuis::create([
+            'pengajaran_id' => $pengajaran->id,
+            'judul' => 'Ulangan Harian Dedi',
+            'durasi_menit' => 60,
+            'jadwal_mulai' => now()->subHour(),
+            'jadwal_selesai' => now()->addHour(),
+        ]);
+        \App\Models\HasilKuis::create([
+            'kuis_id' => $kuisDedi->id,
+            'siswa_id' => $dedi->id,
+            'jawaban_json' => [],
+            'skor' => 60,
+            'selesai_pada' => now(),
+        ]);
+        $this->post(route('guru.nilai.store'), [
+            'pengajaran_id' => $pengajaran->id,
+            'siswa_id' => $dedi->id,
+            'nilai_tugas_luring' => 60,
+            'nilai_uts' => 60,
+            'nilai_uas' => 60,
         ])->assertSessionHas('success');
         $this->assertDatabaseHas('nilai', ['siswa_id' => $dedi->id, 'nilai_akhir' => 60]);
 
@@ -352,7 +399,7 @@ class ElearningTest extends TestCase
         $zip->close();
         @unlink($tmp);
         $this->assertStringContainsString('Budi', (string) $sheet);
-        $this->assertStringContainsString('Rata-rata Kuis', (string) $sheet);
+        $this->assertStringContainsString('Ulangan Harian', (string) $sheet);
     }
 
     public function test_mapel_pengajaran_mengikuti_daftar_guru_terpilih(): void

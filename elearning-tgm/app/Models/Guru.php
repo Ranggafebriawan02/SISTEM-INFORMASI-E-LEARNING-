@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 class Guru extends Model
 {
     protected $table = 'guru';
-    protected $fillable = ['user_id', 'kode_guru', 'nama', 'nip', 'tugas_tambahan'];
+    protected $fillable = ['user_id', 'kode_guru', 'nama', 'nip', 'tugas_tambahan', 'no_hp'];
 
     public function user()
     {

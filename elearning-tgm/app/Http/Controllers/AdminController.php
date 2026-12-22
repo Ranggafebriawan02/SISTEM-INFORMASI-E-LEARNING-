@@ -6,19 +6,41 @@ use App\Models\Guru;
 use App\Models\Kelas;
 use App\Models\Mapel;
 use App\Models\Pengajaran;
-use App\Models\Pengumuman;
 use App\Models\Siswa;
 use App\Models\TahunAjaran;
 use App\Models\User;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\Rule;
 
 class AdminController extends Controller
 {
     public function dashboard(Request $request)
     {
-        $tab = $request->query('tab', 'ringkasan');
+        $tabRequest = $request->query('tab', 'ringkasan');
+
+        // Tab utama untuk navbar layout + sub-tab untuk konten.
+        // 'tahun' berada di bawah Ringkasan, 'users' berada di bawah Pengaturan.
+        $tabMap = [
+            'ringkasan' => 'ringkasan',
+            'tahun' => 'ringkasan',
+            'guru' => 'guru',
+            'siswa' => 'siswa',
+            'kelas' => 'kelas',
+            'mapel' => 'mapel',
+            'pengajaran' => 'pengajaran',
+            'pengaturan' => 'pengaturan',
+            'users' => 'pengaturan',
+        ];
+        $tab = $tabMap[$tabRequest] ?? 'ringkasan';
+        $subtab = match ($tabRequest) {
+            'tahun' => 'tahun',
+            'users' => 'users',
+            'pengaturan' => 'profil',
+            default => $tab,
+        };
 
         $q = trim((string) $request->query('q', ''));
         $filterKelasId = $request->query('kelas_id');
@@ -79,6 +101,7 @@ class AdminController extends Controller
 
         return view('admin.dashboard', [
             'tab' => $tab,
+            'subtab' => $subtab,
             'totalGuru' => Guru::count(),
             'totalSiswa' => Siswa::count(),
             'totalKelas' => Kelas::count(),
@@ -86,6 +109,7 @@ class AdminController extends Controller
             'tahunAjarans' => TahunAjaran::orderByDesc('tahun')->orderBy('semester')->get(),
             'gurus' => Guru::with('user')->orderBy('kode_guru')->get(),
             'kelass' => Kelas::with('waliKelas')->orderBy('nama_kelas')->get(),
+            'siswaPerKelas' => Kelas::with('waliKelas')->withCount('siswa')->orderBy('nama_kelas')->get(),
             'siswas' => $siswas,
             'q' => $q,
             'filterKelasId' => $filterKelasId,
@@ -94,7 +118,6 @@ class AdminController extends Controller
             'mapelAktifList' => $mapelAktifList,
             'pengajarans' => Pengajaran::with(['guru', 'mapel', 'kelas', 'tahunAjaran'])->get(),
             'users' => User::orderBy('role')->orderBy('name')->get(),
-            'pengumumans' => Pengumuman::with(['user', 'kelas'])->latest()->get(),
         ]);
     }
 
@@ -250,7 +273,9 @@ class AdminController extends Controller
         $data = $request->validate([
             'nama_kelas' => ['required', 'string', 'max:20', 'unique:kelas,nama_kelas'],
             'tingkat' => ['required', 'in:X,XI,XII'],
-            'wali_kelas_id' => ['nullable', 'exists:guru,id'],
+            'wali_kelas_id' => ['nullable', 'exists:guru,id', Rule::unique('kelas', 'wali_kelas_id')],
+        ], [
+            'wali_kelas_id.unique' => 'Guru tersebut sudah menjadi wali kelas di kelas lain. Satu guru hanya boleh memegang satu kelas perwalian.',
         ]);
 
         Kelas::create($data);
@@ -260,7 +285,9 @@ class AdminController extends Controller
     public function updateWaliKelas(Request $request, Kelas $kelas)
     {
         $data = $request->validate([
-            'wali_kelas_id' => ['nullable', 'exists:guru,id'],
+            'wali_kelas_id' => ['nullable', 'exists:guru,id', Rule::unique('kelas', 'wali_kelas_id')->ignore($kelas->id)],
+        ], [
+            'wali_kelas_id.unique' => 'Guru tersebut sudah menjadi wali kelas di kelas lain. Satu guru hanya boleh memegang satu kelas perwalian.',
         ]);
 
         $kelas->update($data);
@@ -272,7 +299,9 @@ class AdminController extends Controller
         $data = $request->validate([
             'nama_kelas' => ['required', 'string', 'max:20', 'unique:kelas,nama_kelas,' . $kelas->id],
             'tingkat' => ['required', 'in:X,XI,XII'],
-            'wali_kelas_id' => ['nullable', 'exists:guru,id'],
+            'wali_kelas_id' => ['nullable', 'exists:guru,id', Rule::unique('kelas', 'wali_kelas_id')->ignore($kelas->id)],
+        ], [
+            'wali_kelas_id.unique' => 'Guru tersebut sudah menjadi wali kelas di kelas lain. Satu guru hanya boleh memegang satu kelas perwalian.',
         ]);
 
         $kelas->update($data);
@@ -366,84 +395,32 @@ class AdminController extends Controller
         return back()->with('success', "Password {$user->name} direset menjadi 123456.");
     }
 
-    // ==================== KENAIKAN KELAS MASSAL ====================
-    public function kenaikanKelas(Request $request)
+    // ==================== PENGATURAN (PROFIL SENDIRI) ====================
+    public function updateProfil(Request $request)
+    {
+        $user = Auth::user();
+
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:100'],
+            'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user->id)],
+        ]);
+
+        $user->update($data);
+
+        return redirect()->route('admin.dashboard', ['tab' => 'pengaturan'])
+            ->with('success', 'Profil berhasil diperbarui.');
+    }
+
+    public function updatePassword(Request $request)
     {
         $data = $request->validate([
-            'kelas_asal_id' => ['required', 'exists:kelas,id'],
-            'kelas_tujuan_id' => ['required', 'exists:kelas,id', 'different:kelas_asal_id'],
+            'current_password' => ['required', 'current_password'],
+            'password' => ['required', 'string', 'min:8', 'confirmed'],
         ]);
 
-        $jumlah = Siswa::where('kelas_id', $data['kelas_asal_id'])
-            ->update(['kelas_id' => $data['kelas_tujuan_id']]);
+        Auth::user()->update(['password' => Hash::make($data['password'])]);
 
-        return back()->with('success', "{$jumlah} siswa berhasil dipindahkan ke kelas tujuan.");
-    }
-
-    // ==================== IMPOR DATA SISWA (CSV/EXCEL) ====================
-    public function importSiswa(Request $request)
-    {
-        $request->validate([
-            'file_csv' => ['required', 'file', 'mimes:csv,txt', 'max:5120'],
-        ]);
-
-        $handle = fopen($request->file('file_csv')->getRealPath(), 'r');
-        $header = fgetcsv($handle);
-        $count = 0;
-
-        while (($row = fgetcsv($handle)) !== false) {
-            if (count($row) < 4) {
-                continue;
-            }
-            [$nis, $nama, $namaKelas, $jk] = array_map('trim', $row);
-            $kelas = Kelas::where('nama_kelas', $namaKelas)->first();
-            if (!$kelas || User::where('username', $nis)->exists()) {
-                continue;
-            }
-
-            $u = User::create([
-                'username' => $nis,
-                'name' => $nama,
-                'email' => strtolower($nis) . '@siswa.smatgm.sch.id',
-                'password' => Hash::make('123456'),
-                'role' => 'siswa',
-            ]);
-            Siswa::create([
-                'user_id' => $u->id,
-                'kelas_id' => $kelas->id,
-                'nis' => $nis,
-                'nama' => $nama,
-                'jenis_kelamin' => in_array($jk, ['L', 'P']) ? $jk : 'L',
-            ]);
-            $count++;
-        }
-        fclose($handle);
-
-        return back()->with('success', "{$count} data siswa berhasil diimpor.");
-    }
-
-    // ==================== PENGUMUMAN ====================
-    public function storePengumuman(Request $request)
-    {
-        $data = $request->validate([
-            'judul' => ['required', 'string', 'max:150'],
-            'isi' => ['required', 'string'],
-            'kelas_id' => ['nullable', 'exists:kelas,id'],
-        ]);
-
-        Pengumuman::create([
-            'user_id' => auth()->id(),
-            'kelas_id' => $data['kelas_id'] ?? null,
-            'judul' => $data['judul'],
-            'isi' => $data['isi'],
-        ]);
-
-        return redirect()->route('admin.dashboard', ['tab' => 'pengumuman'])->with('success', 'Pengumuman berhasil dipublikasikan.');
-    }
-
-    public function destroyPengumuman(Pengumuman $pengumuman)
-    {
-        $pengumuman->delete();
-        return redirect()->route('admin.dashboard', ['tab' => 'pengumuman'])->with('success', 'Pengumuman dihapus.');
+        return redirect()->route('admin.dashboard', ['tab' => 'pengaturan'])
+            ->with('success', 'Kata sandi berhasil diperbarui.');
     }
 }
