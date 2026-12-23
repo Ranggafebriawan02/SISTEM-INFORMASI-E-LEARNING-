@@ -122,7 +122,9 @@ class GuruController extends Controller
         $selectedKuis = null;
         $bankSoalForKuis = collect();
         $rekapRows = collect();
+        $siswaRekapPage = null;
         $waliKelas = null;
+        $waliSiswaPage = null;
         $rekapWali = collect();
         $siswaKelas = collect();
         $pertemuans = collect();
@@ -143,14 +145,16 @@ class GuruController extends Controller
         $pertemuanAbsensi = (is_numeric($pertemuanQuery) && (int) $pertemuanQuery >= 1 && (int) $pertemuanQuery <= 100)
             ? (int) $pertemuanQuery
             : null;
-        if ($pertemuanAbsensi === null && $pengajaran) {
+        if ($pertemuanAbsensi === null && $pengajaran && $subtab === 'absensi') {
             // Default ke pertemuan berikutnya agar guru tinggal mengisi;
             // nomor pertemuan tetap bisa diubah manual di form.
             $pertemuanTerakhir = (int) (Absensi::where('pengajaran_id', $pengajaran->id)->max('pertemuan') ?? 0);
             $pertemuanAbsensi = min($pertemuanTerakhir + 1, 100);
         }
 
-        if ($pengajaran) {
+        // Konten kelas hanya dimuat untuk tab yang memakainya, agar halaman
+        // lain (rekap, absensi, wali kelas, profil) tidak membayar query-nya.
+        if ($pengajaran && in_array($subtab, ['kursus', 'materi', 'tugas', 'kuis'], true)) {
             $materis = Materi::where('pengajaran_id', $pengajaran->id)
                 ->orderBy('pertemuan')
                 ->orderByDesc('id')
@@ -239,13 +243,23 @@ class GuruController extends Controller
 
         // Rekap nilai untuk pengajaran terpilih
         if ($pengajaran && in_array($subtab, ['rekap', 'remedial'])) {
-            $siswaKelas = Siswa::where('kelas_id', $pengajaran->kelas_id)->orderBy('nama')->get();
+            $siswaRekapQuery = Siswa::where('kelas_id', $pengajaran->kelas_id)
+                ->orderBy('nama')
+                ->select(['id', 'nis', 'nama']);
+
+            // Tabel rekap dipaginasi; halaman remedial tetap memakai semua siswa
+            // agar siswa yang perlu remedial di halaman lain tidak terlewat.
+            $siswaRekapPage = $subtab === 'rekap'
+                ? $siswaRekapQuery->paginate(25)->withQueryString()
+                : null;
+            $siswaRekap = $siswaRekapPage ? collect($siswaRekapPage->items()) : $siswaRekapQuery->get();
+
             $nilaiMap = Nilai::with('remedials')
                 ->where('pengajaran_id', $pengajaran->id)
                 ->get()
                 ->keyBy('siswa_id');
             $komponen = NilaiService::komponenUntukPengajaran((int) $pengajaran->id);
-            $rekapRows = $siswaKelas->map(function ($s) use ($nilaiMap, $pengajaran, $komponen) {
+            $rekapRows = $siswaRekap->map(function ($s) use ($nilaiMap, $pengajaran, $komponen) {
                 $nilai = $nilaiMap->get($s->id);
                 $nilaiTugas = $komponen['nilai_tugas'][$s->id] ?? null;
                 $lengkap = NilaiService::komponenLengkap(
@@ -268,11 +282,22 @@ class GuruController extends Controller
             });
         }
 
-        // Absensi / data siswa
+        // Daftar siswa kelas dipakai banyak tampilan (absensi, tugas, rekap, dll).
         if ($pengajaran && $pengajaran->kelas_id) {
-            $siswaKelas = Siswa::where('kelas_id', $pengajaran->kelas_id)->orderBy('nama')->get();
+            $siswaKelas = Siswa::where('kelas_id', $pengajaran->kelas_id)
+                ->orderBy('nama')
+                ->get(['id', 'nis', 'nama', 'jenis_kelamin']);
+        }
+
+        // Data absensi hanya diperlukan di tab absensi.
+        if ($subtab === 'absensi' && $pengajaran && $pengajaran->kelas_id) {
+            // Rentang tanggal (bukan whereDate) agar index tetap terpakai;
+            // batas atas eksklusif supaya cocok untuk kolom DATE (MySQL)
+            // maupun datetime (SQLite).
+            $tanggalAbsensiAkhir = \Carbon\Carbon::parse($tanggalAbsensi)->addDay()->toDateString();
             $absensiMap = Absensi::where('pengajaran_id', $pengajaran->id)
-                ->whereDate('tanggal', $tanggalAbsensi)
+                ->where('tanggal', '>=', $tanggalAbsensi)
+                ->where('tanggal', '<', $tanggalAbsensiAkhir)
                 ->when($pertemuanAbsensi, fn ($q) => $q->where('pertemuan', $pertemuanAbsensi))
                 ->get()
                 ->keyBy('siswa_id');
@@ -287,20 +312,25 @@ class GuruController extends Controller
         }
 
         // Wali kelas
-        $waliKelas = Kelas::with('siswa')->where('wali_kelas_id', $guru->id)->first();
+        $waliKelas = Kelas::where('wali_kelas_id', $guru->id)->first();
         if ($waliKelas && $subtab === 'wali_kelas') {
             $pengajaranKelas = Pengajaran::with(['mapel', 'guru'])
                 ->where('kelas_id', $waliKelas->id)
                 ->whereHas('mapel', fn ($q) => $q->where('aktif_elearning', true))
                 ->get();
-            $nilaiKelas = Nilai::whereIn('pengajaran_id', $pengajaranKelas->pluck('id'))->get();
-            $komponenWali = [];
-            foreach ($pengajaranKelas as $p) {
-                $komponenWali[$p->id] = NilaiService::komponenUntukPengajaran((int) $p->id);
-            }
-            $rekapWali = $waliKelas->siswa->sortBy('nama')->values()->map(function ($s) use ($pengajaranKelas, $nilaiKelas, $komponenWali) {
+            $nilaiKelas = Nilai::whereIn('pengajaran_id', $pengajaranKelas->pluck('id'))
+                ->get()
+                ->keyBy(fn ($n) => $n->pengajaran_id . ':' . $n->siswa_id);
+            // Hitung komponen sekali untuk semua pengajaran di kelas ini.
+            $komponenWali = NilaiService::komponenUntukPengajaranBanyak($pengajaranKelas->pluck('id')->all());
+            $waliSiswaPage = $waliKelas->siswa()
+                ->orderBy('nama')
+                ->select(['id', 'nis', 'nama'])
+                ->paginate(20)
+                ->withQueryString();
+            $rekapWali = collect($waliSiswaPage->items())->map(function ($s) use ($pengajaranKelas, $nilaiKelas, $komponenWali) {
                 $items = $pengajaranKelas->map(function ($p) use ($s, $nilaiKelas, $komponenWali) {
-                    $n = $nilaiKelas->first(fn ($x) => $x->pengajaran_id == $p->id && $x->siswa_id == $s->id);
+                    $n = $nilaiKelas->get($p->id . ':' . $s->id);
                     $lengkap = NilaiService::komponenLengkap(
                         $komponenWali[$p->id]['nilai_tugas'][$s->id] ?? null,
                         $komponenWali[$p->id]['rata_kuis'][$s->id] ?? null,
@@ -356,7 +386,7 @@ class GuruController extends Controller
             'guru', 'tab', 'subtab', 'stats', 'tugasTerbaru', 'kuisTerbaru', 'pengumpulanTerbaru',
             'pengajaranList', 'pengajaran', 'materis', 'tugasList',
             'bankSoalList', 'kuisList', 'mapelOptions', 'selectedMapelId', 'selectedKuis', 'bankSoalForKuis',
-            'rekapRows', 'waliKelas', 'rekapWali', 'kelasOptions',
+            'rekapRows', 'siswaRekapPage', 'waliKelas', 'waliSiswaPage', 'rekapWali', 'kelasOptions',
             'kelasOptionsGuru', 'selectedKelasId', 'pengajaranOptions',
             'siswaKelas', 'absensiMap', 'rekapAbsensi', 'tanggalAbsensi', 'pertemuanAbsensi',
             'pertemuans', 'kursusPertemuan', 'tugasTanpaPertemuan', 'kuisTanpaPertemuan',
@@ -803,7 +833,7 @@ class GuruController extends Controller
         $guru = $this->currentGuru();
         $pengajaran = Pengajaran::with(['mapel', 'kelas'])->where('id', $request->query('pengajaran_id'))->where('guru_id', $guru->id)->firstOrFail();
         $this->assertMapelAktif($pengajaran);
-        $siswaKelas = Siswa::where('kelas_id', $pengajaran->kelas_id)->orderBy('nama')->get();
+        $siswaKelas = Siswa::where('kelas_id', $pengajaran->kelas_id)->orderBy('nama')->get(['id', 'nis', 'nama']);
         $nilaiMap = Nilai::where('pengajaran_id', $pengajaran->id)->get()->keyBy('siswa_id');
         $komponen = NilaiService::komponenUntukPengajaran((int) $pengajaran->id);
 
@@ -852,15 +882,14 @@ class GuruController extends Controller
             ->where('kelas_id', $waliKelas->id)
             ->whereHas('mapel', fn ($q) => $q->where('aktif_elearning', true))
             ->get();
-        $nilaiKelas = Nilai::whereIn('pengajaran_id', $pengajaranKelas->pluck('id'))->get();
-        $siswaKelas = Siswa::where('kelas_id', $waliKelas->id)->orderBy('nama')->get();
+        $nilaiKelas = Nilai::whereIn('pengajaran_id', $pengajaranKelas->pluck('id'))
+            ->get()
+            ->keyBy(fn ($n) => $n->pengajaran_id . ':' . $n->siswa_id);
+        $siswaKelas = Siswa::where('kelas_id', $waliKelas->id)->orderBy('nama')->get(['id', 'nis', 'nama']);
 
         // Sama seperti tampilan wali kelas: nilai akhir hanya dihitung bila
         // keempat komponen terisi; sel dibiarkan kosong bila belum lengkap.
-        $komponenWali = [];
-        foreach ($pengajaranKelas as $p) {
-            $komponenWali[$p->id] = NilaiService::komponenUntukPengajaran((int) $p->id);
-        }
+        $komponenWali = NilaiService::komponenUntukPengajaranBanyak($pengajaranKelas->pluck('id')->all());
 
         $header = ['NIS', 'Nama'];
         foreach ($pengajaranKelas as $p) {
@@ -873,7 +902,7 @@ class GuruController extends Controller
             $row = [(string) $s->nis, $s->nama];
             $vals = [];
             foreach ($pengajaranKelas as $p) {
-                $n = $nilaiKelas->first(fn ($x) => $x->pengajaran_id == $p->id && $x->siswa_id == $s->id);
+                $n = $nilaiKelas->get($p->id . ':' . $s->id);
                 $k = $komponenWali[$p->id] ?? ['nilai_tugas' => [], 'rata_kuis' => []];
                 $lengkap = NilaiService::komponenLengkap(
                     $k['nilai_tugas'][$s->id] ?? null,
@@ -954,19 +983,21 @@ class GuruController extends Controller
 
         $pertemuan = (int) $data['pertemuan'];
         $tanggal = \Carbon\Carbon::parse($data['tanggal'])->toDateString();
+        $tanggalAkhir = \Carbon\Carbon::parse($tanggal)->addDay()->toDateString();
 
-        DB::transaction(function () use ($data, $pengajaran, $pertemuan, $tanggal) {
+        DB::transaction(function () use ($data, $pengajaran, $pertemuan, $tanggal, $tanggalAkhir) {
             foreach ($data['status'] as $siswaId => $status) {
                 $siswa = Siswa::where('id', $siswaId)->where('kelas_id', $pengajaran->kelas_id)->first();
                 if (!$siswa) continue;
 
                 // Cocokkan baris lama berdasarkan tanggal + pertemuan.
-                // whereDate dipakai agar tetap ketemu di SQLite/MySQL
-                // meskipun format tanggal tersimpan berbeda.
+                // Memakai rentang tanggal (bukan whereDate) agar index
+                // tanggal terpakai dan tetap cocok di SQLite/MySQL.
                 $absensi = Absensi::where('pengajaran_id', $pengajaran->id)
                     ->where('siswa_id', $siswa->id)
                     ->where('pertemuan', $pertemuan)
-                    ->whereDate('tanggal', $tanggal)
+                    ->where('tanggal', '>=', $tanggal)
+                    ->where('tanggal', '<', $tanggalAkhir)
                     ->first() ?? new Absensi([
                         'pengajaran_id' => $pengajaran->id,
                         'siswa_id' => $siswa->id,

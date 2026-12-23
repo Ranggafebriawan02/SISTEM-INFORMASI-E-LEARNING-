@@ -7,6 +7,44 @@
 <a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
 </p>
 
+## SPADA SMA Taruna Gajah Mada Metro
+
+Sistem e-learning akademik (Laravel 12) untuk SMA Taruna Gajah Mada Metro.
+
+### Menjalankan di lokal
+
+```bash
+composer install
+copy .env.example .env
+php artisan key:generate
+php artisan migrate --seed
+npm install
+npm run build   # atau `npm run dev` saat mengembangkan tampilan
+php artisan serve
+```
+
+Aset frontend dikompilasi lewat Vite: Tailwind CSS v4, ikon Lucide, font
+Inter yang di-self-host, dan FilePond yang hanya dimuat di halaman yang
+memiliki input berkas. Halaman memakai `@vite(...)`, jadi
+`public/build/manifest.json` harus ada (jalankan `npm run build`) sebelum
+aplikasi dibuka. Jangan memakai CDN Tailwind.
+
+### Performa
+
+- **OPcache** (server PHP): aktifkan `opcache.enable=1`; di production set
+  `opcache.validate_timestamps=0` setelah deploy agar file tidak dicek ulang.
+- **Cache production**: `composer optimize` (menjalankan `config:cache`,
+  `route:cache`, `view:cache`). Jalankan `composer optimize:clear` setiap kali
+  `.env` atau konfigurasi berubah.
+- **Lokal**: `.env` memakai `SESSION_DRIVER=file` dan `CACHE_STORE=file` agar
+  tidak ada query tambahan ke database untuk sesi/cache.
+- **Database**: migrasi `2026_12_23_000002_add_performance_indexes` menambah
+  index yang dipakai halaman absensi dan rekap (jalankan `php artisan migrate`).
+- **Vercel**: fungsi dijalankan di region `hnd1` (Tokyo) agar dekat dengan TiDB
+  `ap-northeast-1`, dan aset dibangun otomatis lewat `buildCommand`
+  (`npm run build`) di `vercel.json`. Untuk unggahan berkas, gunakan object
+  storage (S3) karena penyimpanan fungsi serverless bersifat sementara.
+
 ## About Laravel
 
 Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:

@@ -102,51 +102,94 @@ class NilaiService
     }
 
     /**
+     * Peta komponen untuk banyak pengajaran sekaligus.
+     *
+     * Empat query agregat untuk seluruh pengajaran (dibandingkan empat query
+     * per pengajaran pada versi lama), sehingga halaman wali kelas tetap
+     * ringan meskipun satu kelas punya banyak mata pelajaran.
+     *
+     * @param  array<int, int>  $pengajaranIds
+     * @return array<int, array{rata_tugas: array<int, float>, rata_kuis: array<int, float>, remedial: array<int, float>, nilai_tugas: array<int, float>}>
+     */
+    public static function komponenUntukPengajaranBanyak(array $pengajaranIds): array
+    {
+        $ids = array_values(array_unique(array_map('intval', $pengajaranIds)));
+
+        $hasil = [];
+        foreach ($ids as $id) {
+            $hasil[$id] = ['rata_tugas' => [], 'rata_kuis' => [], 'remedial' => [], 'nilai_tugas' => []];
+        }
+        if ($ids === []) {
+            return $hasil;
+        }
+
+        $rataTugas = DB::table('pengumpulan_tugas as pt')
+            ->join('tugas as t', 't.id', '=', 'pt.tugas_id')
+            ->whereIn('t.pengajaran_id', $ids)
+            ->whereNotNull('pt.nilai')
+            ->select('t.pengajaran_id as pid', 'pt.siswa_id as sid', DB::raw('AVG(pt.nilai) as rata'))
+            ->groupBy('t.pengajaran_id', 'pt.siswa_id')
+            ->get();
+
+        $rataKuis = DB::table('hasil_kuis as hk')
+            ->join('kuis as k', 'k.id', '=', 'hk.kuis_id')
+            ->whereIn('k.pengajaran_id', $ids)
+            ->whereNotNull('hk.selesai_pada')
+            ->select('k.pengajaran_id as pid', 'hk.siswa_id as sid', DB::raw('AVG(hk.skor) as rata'))
+            ->groupBy('k.pengajaran_id', 'hk.siswa_id')
+            ->get();
+
+        $remedial = DB::table('remedial as r')
+            ->join('nilai as n', 'n.id', '=', 'r.nilai_id')
+            ->whereIn('n.pengajaran_id', $ids)
+            ->where('r.status', 'selesai')
+            ->whereNotNull('r.nilai_remedial')
+            ->select('n.pengajaran_id as pid', 'n.siswa_id as sid', DB::raw('MAX(r.nilai_remedial) as terbaik'))
+            ->groupBy('n.pengajaran_id', 'n.siswa_id')
+            ->get();
+
+        $luring = [];
+        Nilai::whereIn('pengajaran_id', $ids)
+            ->whereNotNull('nilai_tugas_luring')
+            ->get(['pengajaran_id', 'siswa_id', 'nilai_tugas_luring'])
+            ->each(function ($n) use (&$luring) {
+                $luring[(int) $n->pengajaran_id][(int) $n->siswa_id] = round((float) $n->nilai_tugas_luring, 2);
+            });
+
+        foreach ($rataTugas as $row) {
+            $hasil[(int) $row->pid]['rata_tugas'][(int) $row->sid] = round((float) $row->rata, 2);
+        }
+        foreach ($rataKuis as $row) {
+            $hasil[(int) $row->pid]['rata_kuis'][(int) $row->sid] = round((float) $row->rata, 2);
+        }
+        foreach ($remedial as $row) {
+            $hasil[(int) $row->pid]['remedial'][(int) $row->sid] = round((float) $row->terbaik, 2);
+        }
+
+        foreach ($hasil as $pid => &$komponen) {
+            $luringPengajaran = $luring[$pid] ?? [];
+            $siswaIds = array_unique(array_merge(array_keys($komponen['rata_tugas']), array_keys($luringPengajaran)));
+
+            foreach ($siswaIds as $sid) {
+                $komponen['nilai_tugas'][$sid] = self::gabungNilaiTugas(
+                    $komponen['rata_tugas'][$sid] ?? null,
+                    $luringPengajaran[$sid] ?? null
+                );
+            }
+        }
+        unset($komponen);
+
+        return $hasil;
+    }
+
+    /**
      * Peta komponen per siswa untuk satu pengajaran (dipakai tampilan rekap & ekspor).
      *
-     * @return array{rata_tugas: array<int, float>, rata_kuis: array<int, float>, remedial: array<int, float>}
+     * @return array{rata_tugas: array<int, float>, rata_kuis: array<int, float>, remedial: array<int, float>, nilai_tugas: array<int, float>}
      */
     public static function komponenUntukPengajaran(int $pengajaranId): array
     {
-        $rataTugas = PengumpulanTugas::whereNotNull('nilai')
-            ->whereHas('tugas', fn ($q) => $q->where('pengajaran_id', $pengajaranId))
-            ->select('siswa_id', DB::raw('AVG(nilai) as rata'))
-            ->groupBy('siswa_id')
-            ->pluck('rata', 'siswa_id')
-            ->map(fn ($v) => round((float) $v, 2))
-            ->toArray();
-
-        $rataKuis = HasilKuis::whereNotNull('selesai_pada')
-            ->whereHas('kuis', fn ($q) => $q->where('pengajaran_id', $pengajaranId))
-            ->select('siswa_id', DB::raw('AVG(skor) as rata'))
-            ->groupBy('siswa_id')
-            ->pluck('rata', 'siswa_id')
-            ->map(fn ($v) => round((float) $v, 2))
-            ->toArray();
-
-        $remedial = DB::table('remedial')
-            ->join('nilai', 'nilai.id', '=', 'remedial.nilai_id')
-            ->where('nilai.pengajaran_id', $pengajaranId)
-            ->where('remedial.status', 'selesai')
-            ->whereNotNull('remedial.nilai_remedial')
-            ->select('nilai.siswa_id as siswa_id', DB::raw('MAX(remedial.nilai_remedial) as terbaik'))
-            ->groupBy('nilai.siswa_id')
-            ->pluck('terbaik', 'siswa_id')
-            ->map(fn ($v) => round((float) $v, 2))
-            ->toArray();
-
-        $luring = Nilai::where('pengajaran_id', $pengajaranId)
-            ->whereNotNull('nilai_tugas_luring')
-            ->pluck('nilai_tugas_luring', 'siswa_id')
-            ->map(fn ($v) => round((float) $v, 2))
-            ->toArray();
-
-        $nilaiTugas = [];
-        foreach (array_unique(array_merge(array_keys($rataTugas), array_keys($luring))) as $sid) {
-            $nilaiTugas[$sid] = self::gabungNilaiTugas($rataTugas[$sid] ?? null, $luring[$sid] ?? null);
-        }
-
-        return ['rata_tugas' => $rataTugas, 'rata_kuis' => $rataKuis, 'remedial' => $remedial, 'nilai_tugas' => $nilaiTugas];
+        return self::komponenUntukPengajaranBanyak([$pengajaranId])[$pengajaranId];
     }
 
     /**
@@ -157,32 +200,13 @@ class NilaiService
     public static function komponenUntukSiswa(int $siswaId, array $pengajaranIds): array
     {
         $hasil = [];
-        foreach ($pengajaranIds as $pengajaranId) {
-            $pengajaranId = (int) $pengajaranId;
-            $rataTugas = self::rataTugas($pengajaranId, $siswaId);
-            $luring = Nilai::where('pengajaran_id', $pengajaranId)->where('siswa_id', $siswaId)->value('nilai_tugas_luring');
+        foreach (self::komponenUntukPengajaranBanyak($pengajaranIds) as $pengajaranId => $komponen) {
             $hasil[$pengajaranId] = [
-                'rata_tugas' => $rataTugas,
-                'rata_kuis' => self::rataKuis($pengajaranId, $siswaId),
-                'nilai_tugas' => self::gabungNilaiTugas($rataTugas, $luring !== null ? (float) $luring : null),
-                'remedial' => null,
+                'rata_tugas' => $komponen['rata_tugas'][$siswaId] ?? null,
+                'rata_kuis' => $komponen['rata_kuis'][$siswaId] ?? null,
+                'nilai_tugas' => $komponen['nilai_tugas'][$siswaId] ?? null,
+                'remedial' => $komponen['remedial'][$siswaId] ?? null,
             ];
-        }
-
-        if ($pengajaranIds !== []) {
-            $remedial = DB::table('remedial')
-                ->join('nilai', 'nilai.id', '=', 'remedial.nilai_id')
-                ->where('nilai.siswa_id', $siswaId)
-                ->whereIn('nilai.pengajaran_id', $pengajaranIds)
-                ->where('remedial.status', 'selesai')
-                ->whereNotNull('remedial.nilai_remedial')
-                ->select('nilai.pengajaran_id as pid', DB::raw('MAX(remedial.nilai_remedial) as terbaik'))
-                ->groupBy('nilai.pengajaran_id')
-                ->pluck('terbaik', 'pid');
-
-            foreach ($remedial as $pid => $terbaik) {
-                $hasil[(int) $pid]['remedial'] = round((float) $terbaik, 2);
-            }
         }
 
         return $hasil;

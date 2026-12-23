@@ -1,0 +1,11 @@
+/* FilePond disesuaikan dengan gaya form aplikasi */
+.filepond--root { margin-bottom: 0; font-family: inherit; }
+.filepond--panel-root { background-color: #FAF9F7; border: 1px dashed #D6D3D1; border-radius: .5rem; }
+.filepond--drop-label { min-height: 72px; padding: .5rem .75rem; color: #57534E; font-size: .75rem; }
+.filepond--drop-label label { cursor: pointer; }
+.filepond--label-action { color: #990F12; font-weight: 600; text-decoration: none; }
+.filepond--label-action:hover { text-decoration: underline; }
+.filepond--root:hover .filepond--panel-root { border-color: #B91316; }
+.filepond--item-panel { background-color: #57534E; border-radius: .5rem; }
+.filepond--file { font-size: .75rem; }
+.filepond--list-scroller { margin-top: 0; }

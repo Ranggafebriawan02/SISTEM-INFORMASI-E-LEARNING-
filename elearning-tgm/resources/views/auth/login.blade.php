@@ -4,26 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Masuk • SPADA SMA Taruna Gajah Mada Metro</title>
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script>
-    tailwind.config = {
-      theme: {
-        extend: {
-          colors: {
-            brand: {
-              50: '#FCEEEE', 100: '#F9DCDD', 200: '#F3BEBF', 300: '#EB8F91', 400: '#EC4649',
-              500: '#DA161A', 600: '#B91316', 700: '#990F12', 800: '#790C0E', 900: '#58090A', 950: '#3A0506'
-            },
-            gold: { DEFAULT: '#F8D60B', ink: '#3A2E00' },
-            paper: '#FAF8F5'
-          }
-        }
-      }
-    };
-  </script>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  @vite('resources/css/app.css')
   <style>
     html {
       min-height: 100%;
@@ -140,7 +121,7 @@
 
         <div class="relative flex items-center gap-3.5">
           <span class="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-white p-1.5 shadow-sm">
-            <img src="{{ asset('images/logotgm.png') }}" alt="Logo SMA Taruna Gajah Mada" class="h-full w-full object-contain" />
+            <img src="{{ asset('images/logotgm.png') }}" alt="Logo SMA Taruna Gajah Mada" width="128" height="128" decoding="async" class="h-full w-full object-contain" />
           </span>
           <div class="leading-tight">
             <p class="text-xs font-semibold uppercase tracking-[0.18em] text-white">SPADA</p>
@@ -168,7 +149,7 @@
           {{-- Identitas ringkas untuk HP/tablet --}}
           <div class="login-mobile-brand mb-7 flex items-center gap-3 lg:hidden">
             <span class="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-stone-200 bg-white p-1">
-              <img src="{{ asset('images/logotgm.png') }}" alt="Logo SMA Taruna Gajah Mada" class="h-full w-full object-contain" />
+              <img src="{{ asset('images/logotgm.png') }}" alt="Logo SMA Taruna Gajah Mada" width="128" height="128" decoding="async" class="h-full w-full object-contain" />
             </span>
             <div class="min-w-0 leading-tight">
               <p class="truncate text-sm font-bold text-stone-900">SMA Taruna Gajah Mada</p>

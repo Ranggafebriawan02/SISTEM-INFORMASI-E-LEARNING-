@@ -23,7 +23,7 @@
         </button>
 
         <a href="{{ $dashUrl }}" class="flex items-center gap-3 shrink-0">
-          <img src="{{ asset('images/logotgm.png') }}" alt="Logo SMA Taruna Gajah Mada"
+          <img src="{{ asset('images/logotgm.png') }}" alt="Logo SMA Taruna Gajah Mada" width="128" height="128" decoding="async"
                class="w-11 h-11 sm:w-12 sm:h-12 shrink-0 object-contain drop-shadow-sm">
           <span class="hidden sm:block leading-tight min-w-0">
             <span class="block font-bold text-sm text-slate-900 whitespace-nowrap">SMA Taruna Gajah Mada</span>

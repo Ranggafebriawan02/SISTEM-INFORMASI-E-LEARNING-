@@ -15,7 +15,7 @@
       </h3>
       <div class="flex flex-wrap items-center gap-2">
         <span class="inline-flex items-center rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 px-2.5 py-0.5 text-xs font-semibold">KKM {{ $kkm }}</span>
-        <span class="inline-flex items-center rounded-full bg-slate-100 text-slate-600 border border-slate-200 px-2.5 py-0.5 text-xs font-semibold">{{ $rekapRows->count() }} siswa</span>
+        <span class="inline-flex items-center rounded-full bg-slate-100 text-slate-600 border border-slate-200 px-2.5 py-0.5 text-xs font-semibold">{{ $siswaRekapPage?->total() ?? $rekapRows->count() }} siswa</span>
       </div>
       <p class="text-xs text-slate-500 max-w-3xl leading-relaxed">
         Nilai Akhir dihitung dari 4 komponen berbobot sama (masing-masing 25%): Nilai Tugas (gabungan tugas online &amp; luring), Ulangan Harian (kuis), UTS, dan UAS.
@@ -120,6 +120,12 @@
       </tbody>
     </table>
   </div>
+
+  @if($siswaRekapPage && $siswaRekapPage->hasPages())
+    <div class="px-4 py-3 border-t border-slate-200 bg-white">
+      {{ $siswaRekapPage->links() }}
+    </div>
+  @endif
 
   {{-- Legenda --}}
   <div class="px-4 py-3 border-t border-slate-200 bg-slate-50 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500">
