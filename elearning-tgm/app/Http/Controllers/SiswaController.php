@@ -8,6 +8,7 @@ use App\Models\Materi;
 use App\Models\Nilai;
 use App\Models\Pengajaran;
 use App\Models\PengumpulanTugas;
+use App\Models\Pertemuan;
 use App\Models\Remedial;
 use App\Models\Siswa;
 use App\Models\Tugas;
@@ -66,8 +67,8 @@ class SiswaController extends Controller
             ->orderByDesc('id')
             ->get();
 
-        $kuisList = Kuis::with(['pengajaran.mapel', 'hasilKuis' => fn ($q) => $q->where('siswa_id', $siswa->id)])
-            ->withCount('soalKuis')
+        $kuisList = Kuis::with(['pengajaran.mapel', 'hasilKuis' => fn ($q) => $q->where('siswa_id', $siswa->id)->whereNotNull('selesai_pada')])
+            ->withCount(['soalKuis', 'hasilKuis' => fn ($q) => $q->whereNotNull('selesai_pada')])
             ->whereIn('pengajaran_id', $pengajaranIds)
             ->orderByDesc('jadwal_mulai')
             ->get();
@@ -75,6 +76,10 @@ class SiswaController extends Controller
         $remedials = Remedial::with(['nilai.pengajaran.mapel'])
             ->whereHas('nilai', fn ($q) => $q->where('siswa_id', $siswa->id))
             ->latest()->get();
+
+        $pertemuanList = Pertemuan::whereIn('pengajaran_id', $pengajaranIds)
+            ->orderBy('nomor')
+            ->get();
 
         $nilaiList = Nilai::with(['pengajaran.mapel'])
             ->where('siswa_id', $siswa->id)
@@ -97,7 +102,7 @@ class SiswaController extends Controller
         }
 
         return view('siswa.dashboard', compact(
-            'siswa', 'tab', 'pengajaranList', 'materis', 'tugasList', 'kuisList', 'remedials', 'nilaiList'
+            'siswa', 'tab', 'pengajaranList', 'materis', 'tugasList', 'kuisList', 'remedials', 'nilaiList', 'pertemuanList'
         ));
     }
 
@@ -199,6 +204,9 @@ class SiswaController extends Controller
         return back()->with('success', 'Pengajuan tugas dihapus. Anda dapat mengumpulkan kembali selama tugas masih tersedia.');
     }
 
+    /** Toleransi keterlambatan kirim otomatis dari browser (detik). */
+    private const GRACE_DETIK = 60;
+
     public function showKuis(Kuis $kuis)
     {
         $siswa = $this->currentSiswa();
@@ -211,23 +219,53 @@ class SiswaController extends Controller
         $hasil = HasilKuis::where('kuis_id', $kuis->id)->where('siswa_id', $siswa->id)->first();
         $now = now();
 
-        if ($hasil) {
+        // Sudah selesai -> tampilkan hasil.
+        if ($hasil && $hasil->selesai_pada) {
             return view('siswa.kuis', compact('siswa', 'kuis', 'hasil', 'now', 'tab'));
         }
 
         if ($now->lt($kuis->jadwal_mulai)) {
             return redirect()->route('siswa.dashboard', ['tab' => 'mapel'])->withErrors(['kuis' => 'Kuis belum dimulai.']);
         }
-        if ($now->gt($kuis->jadwal_selesai)) {
+        if (!$hasil && $now->gt($kuis->jadwal_selesai)) {
             return redirect()->route('siswa.dashboard', ['tab' => 'mapel'])->withErrors(['kuis' => 'Waktu kuis sudah berakhir.']);
         }
-        if ($kuis->soalKuis->count() === 0) {
+        if (!$hasil && $kuis->soalKuis->count() === 0) {
             return redirect()->route('siswa.dashboard', ['tab' => 'mapel'])->withErrors(['kuis' => 'Kuis belum memiliki soal.']);
         }
 
-        $deadlineByDuration = $now->copy()->addMinutes($kuis->durasi_menit);
-        $deadline = $deadlineByDuration->lt($kuis->jadwal_selesai) ? $deadlineByDuration : $kuis->jadwal_selesai;
+        // Sesi kuis dibuat sekali saat siswa pertama membuka halaman. Waktu mulai
+        // disimpan di server agar durasi tidak bisa dimanipulasi dari browser.
+        $sesi = $hasil;
+        if (!$sesi) {
+            $sesi = HasilKuis::create([
+                'kuis_id' => $kuis->id,
+                'siswa_id' => $siswa->id,
+                'jawaban_json' => [],
+                'mulai_pada' => $now,
+                'skor' => 0,
+                'selesai_pada' => null,
+            ]);
+        } elseif (!$sesi->mulai_pada) {
+            $sesi->update(['mulai_pada' => $now]);
+            $sesi->refresh();
+        }
+
+        $deadline = $this->deadlineKuis($kuis, $sesi);
+
+        // Bila sesi sudah lama terbuka melewati batas waktu + toleransi,
+        // kumpulkan otomatis jawaban yang tersimpan agar tidak menggantung.
+        if ($now->gt($deadline->copy()->addSeconds(self::GRACE_DETIK))) {
+            $this->selesaikanKuis($sesi, $kuis, $sesi->jawaban_json ?? []);
+
+            return redirect()->route('siswa.kuis.show', $kuis)
+                ->with('success', 'Waktu kuis habis. Kuis telah dikumpulkan otomatis.');
+        }
+
         $sisaDetik = max(0, $now->diffInSeconds($deadline, false));
+
+        // $hasil = null agar tampilan menampilkan form pengerjaan (sesi belum selesai).
+        $hasil = null;
 
         return view('siswa.kuis', compact('siswa', 'kuis', 'hasil', 'now', 'sisaDetik', 'tab'));
     }
@@ -240,18 +278,45 @@ class SiswaController extends Controller
         $this->assertMapelAktif($kuis->pengajaran);
 
         $now = now();
-        if ($now->lt($kuis->jadwal_mulai) || $now->gt($kuis->jadwal_selesai->copy()->addMinutes(2))) {
-            return redirect()->route('siswa.dashboard', ['tab' => 'mapel'])->withErrors(['kuis' => 'Kuis tidak dapat dikumpulkan di luar jadwal.']);
+        if ($now->lt($kuis->jadwal_mulai)) {
+            return redirect()->route('siswa.dashboard', ['tab' => 'mapel'])->withErrors(['kuis' => 'Kuis belum dimulai.']);
         }
 
         $existing = HasilKuis::where('kuis_id', $kuis->id)->where('siswa_id', $siswa->id)->first();
-        if ($existing) {
+        if ($existing && $existing->selesai_pada) {
             return redirect()->route('siswa.kuis.show', $kuis)->with('success', 'Kuis sudah pernah dikerjakan.');
+        }
+
+        // Wajib memulai dari halaman kuis agar waktu mulai tercatat di server.
+        if (!$existing || !$existing->mulai_pada) {
+            return redirect()->route('siswa.kuis.show', $kuis)
+                ->withErrors(['kuis' => 'Silakan buka halaman kuis terlebih dahulu untuk memulai.']);
+        }
+
+        $deadline = $this->deadlineKuis($kuis, $existing);
+        if ($now->gt($deadline->copy()->addSeconds(self::GRACE_DETIK))) {
+            return redirect()->route('siswa.dashboard', ['tab' => 'mapel'])->withErrors(['kuis' => 'Waktu kuis sudah habis.']);
         }
 
         $jawaban = $request->input('jawaban', []);
         if (!is_array($jawaban)) $jawaban = [];
 
+        $skor = $this->selesaikanKuis($existing, $kuis, $jawaban);
+
+        return redirect()->route('siswa.kuis.show', $kuis)->with('success', 'Kuis berhasil dikumpulkan. Skor Anda: ' . number_format($skor, 2));
+    }
+
+    /** Batas akhir pengerjaan = min(waktu mulai + durasi, jadwal selesai kuis). */
+    private function deadlineKuis(Kuis $kuis, HasilKuis $sesi): \Carbon\Carbon
+    {
+        $deadline = $sesi->mulai_pada->copy()->addMinutes((int) $kuis->durasi_menit);
+
+        return $deadline->lt($kuis->jadwal_selesai) ? $deadline : $kuis->jadwal_selesai->copy();
+    }
+
+    /** Hitung skor, simpan jawaban, tandai selesai, lalu perbarui rekap nilai. */
+    private function selesaikanKuis(HasilKuis $hasil, Kuis $kuis, array $jawaban): float
+    {
         $totalBobot = 0;
         $bobotBenar = 0;
         $jawabanTersimpan = [];
@@ -274,17 +339,15 @@ class SiswaController extends Controller
 
         $skor = $totalBobot > 0 ? round(($bobotBenar / $totalBobot) * 100, 2) : 0;
 
-        HasilKuis::create([
-            'kuis_id' => $kuis->id,
-            'siswa_id' => $siswa->id,
+        $hasil->update([
             'jawaban_json' => $jawabanTersimpan,
             'skor' => $skor,
             'selesai_pada' => now(),
         ]);
 
-        NilaiService::recalc($kuis->pengajaran_id, $siswa->id);
+        NilaiService::recalc((int) $kuis->pengajaran_id, (int) $hasil->siswa_id);
 
-        return redirect()->route('siswa.kuis.show', $kuis)->with('success', 'Kuis berhasil dikumpulkan. Skor Anda: ' . number_format($skor, 2));
+        return $skor;
     }
 
     public function kumpulRemedial(Request $request, Remedial $remedial)

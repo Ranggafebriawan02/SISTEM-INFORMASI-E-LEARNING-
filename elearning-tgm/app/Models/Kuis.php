@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 class Kuis extends Model
 {
     protected $table = 'kuis';
-    protected $fillable = ['pengajaran_id', 'judul', 'durasi_menit', 'jadwal_mulai', 'jadwal_selesai'];
+    protected $fillable = ['pengajaran_id', 'pertemuan', 'judul', 'durasi_menit', 'jadwal_mulai', 'jadwal_selesai'];
 
     protected $casts = [
         'jadwal_mulai' => 'datetime',

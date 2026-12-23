@@ -44,35 +44,9 @@ class AdminController extends Controller
 
         $q = trim((string) $request->query('q', ''));
         $filterKelasId = $request->query('kelas_id');
+        $qUser = trim((string) $request->query('q', ''));
 
-        $siswaQuery = Siswa::with(['kelas', 'user']);
-        if ($q !== '') {
-            $siswaQuery->where(function ($w) use ($q) {
-                $w->where('nis', 'like', "%{$q}%")
-                    ->orWhere('nama', 'like', "%{$q}%")
-                    ->orWhereHas('kelas', fn ($k) => $k->where('nama_kelas', 'like', "%{$q}%"));
-            });
-        }
-        if ($filterKelasId) {
-            $siswaQuery->where('kelas_id', $filterKelasId);
-        }
-
-        $urutanTingkat = ['X' => 1, 'XI' => 2, 'XII' => 3];
-        $siswas = $siswaQuery->get()->sort(function ($a, $b) use ($urutanTingkat) {
-            $ta = $urutanTingkat[$a->kelas->tingkat ?? ''] ?? 99;
-            $tb = $urutanTingkat[$b->kelas->tingkat ?? ''] ?? 99;
-            if ($ta !== $tb) {
-                return $ta <=> $tb;
-            }
-
-            $nomorA = (int) (explode('.', $a->kelas->nama_kelas ?? '')[1] ?? 0);
-            $nomorB = (int) (explode('.', $b->kelas->nama_kelas ?? '')[1] ?? 0);
-            if ($nomorA !== $nomorB) {
-                return $nomorA <=> $nomorB;
-            }
-
-            return strcasecmp($a->nama, $b->nama) ?: strcasecmp($a->nis, $b->nis);
-        })->values();
+        $siswas = $this->siswaTerfilter($q, $filterKelasId);
 
         // Peta guru_id => daftar mapel yang diampu guru sesuai daftar pengajaran.
         // Di form, nama mapel guru terpilih langsung ditampilkan (bukan dropdown);
@@ -117,7 +91,8 @@ class AdminController extends Controller
             'mapelPerGuru' => $mapelPerGuru,
             'mapelAktifList' => $mapelAktifList,
             'pengajarans' => Pengajaran::with(['guru', 'mapel', 'kelas', 'tahunAjaran'])->get(),
-            'users' => User::orderBy('role')->orderBy('name')->get(),
+            'users' => $this->usersTerfilter($qUser),
+            'qUser' => $qUser,
         ]);
     }
 
@@ -216,6 +191,101 @@ class AdminController extends Controller
     }
 
     // ==================== SISWA ====================
+    /**
+     * Query siswa dengan filter pencarian & kelas, lalu urutkan per tingkat/kelas/nama.
+     */
+    private function siswaTerfilter(string $q, $filterKelasId)
+    {
+        $siswaQuery = Siswa::with(['kelas', 'user']);
+        if ($q !== '') {
+            $siswaQuery->where(function ($w) use ($q) {
+                $w->where('nis', 'like', "%{$q}%")
+                    ->orWhere('nama', 'like', "%{$q}%")
+                    ->orWhereHas('user', fn ($u) => $u->where('username', 'like', "%{$q}%"))
+                    ->orWhereHas('kelas', fn ($k) => $k->where('nama_kelas', 'like', "%{$q}%"));
+            });
+        }
+        if ($filterKelasId) {
+            $siswaQuery->where('kelas_id', $filterKelasId);
+        }
+
+        $urutanTingkat = ['X' => 1, 'XI' => 2, 'XII' => 3];
+        return $siswaQuery->get()->sort(function ($a, $b) use ($urutanTingkat) {
+            $ta = $urutanTingkat[$a->kelas->tingkat ?? ''] ?? 99;
+            $tb = $urutanTingkat[$b->kelas->tingkat ?? ''] ?? 99;
+            if ($ta !== $tb) {
+                return $ta <=> $tb;
+            }
+
+            $nomorA = (int) (explode('.', $a->kelas->nama_kelas ?? '')[1] ?? 0);
+            $nomorB = (int) (explode('.', $b->kelas->nama_kelas ?? '')[1] ?? 0);
+            if ($nomorA !== $nomorB) {
+                return $nomorA <=> $nomorB;
+            }
+
+            return strcasecmp($a->nama, $b->nama) ?: strcasecmp($a->nis, $b->nis);
+        })->values();
+    }
+
+    /**
+     * Endpoint AJAX pencarian siswa (mengembalikan baris tabel + jumlah).
+     */
+    public function cariSiswa(Request $request)
+    {
+        $q = trim((string) $request->query('q', ''));
+        $filterKelasId = $request->query('kelas_id');
+        $siswas = $this->siswaTerfilter($q, $filterKelasId);
+
+        return response()->json([
+            'total' => $siswas->count(),
+            'html' => view('admin.partials.siswa-rows', [
+                'siswas' => $siswas,
+                'kelass' => Kelas::orderBy('nama_kelas')->get(),
+                'td' => '',
+                'btnDel' => 'btn-danger-ghost',
+                'confirmHapus' => "return confirm('Yakin ingin menghapus data ini?')",
+            ])->render(),
+        ]);
+    }
+
+    /**
+     * Query user dengan filter pencarian username/nama/peran/NIS/kelas siswa.
+     */
+    private function usersTerfilter(string $q)
+    {
+        $query = User::with(['siswa.kelas']);
+        if ($q !== '') {
+            $query->where(function ($w) use ($q) {
+                $w->where('username', 'like', "%{$q}%")
+                    ->orWhere('name', 'like', "%{$q}%")
+                    ->orWhere('role', 'like', "%{$q}%")
+                    ->orWhereHas('siswa', function ($s) use ($q) {
+                        $s->where('nis', 'like', "%{$q}%")
+                            ->orWhereHas('kelas', fn ($k) => $k->where('nama_kelas', 'like', "%{$q}%"));
+                    });
+            });
+        }
+
+        return $query->orderBy('role')->orderBy('name')->get();
+    }
+
+    /**
+     * Endpoint AJAX pencarian user (mengembalikan baris tabel + jumlah).
+     */
+    public function cariUser(Request $request)
+    {
+        $q = trim((string) $request->query('q', ''));
+        $users = $this->usersTerfilter($q);
+
+        return response()->json([
+            'total' => $users->count(),
+            'html' => view('admin.partials.user-rows', [
+                'users' => $users,
+                'td' => '',
+            ])->render(),
+        ]);
+    }
+
     public function storeSiswa(Request $request)
     {
         $data = $request->validate([
@@ -242,7 +312,7 @@ class AdminController extends Controller
             ]);
         });
 
-        return back()->with('success', 'Data siswa berhasil ditambahkan (password default: 123456).');
+        return back()->with('success', "Data siswa berhasil ditambahkan (username: {$data['nis']}, password default: 123456).");
     }
 
     public function destroySiswa(Siswa $siswa)
@@ -254,14 +324,26 @@ class AdminController extends Controller
     public function updateSiswa(Request $request, Siswa $siswa)
     {
         $data = $request->validate([
+            'nis' => [
+                'required', 'string', 'max:30',
+                Rule::unique('siswa', 'nis')->ignore($siswa->id),
+                Rule::unique('users', 'username')->ignore($siswa->user_id),
+            ],
             'nama' => ['required', 'string', 'max:100'],
             'kelas_id' => ['required', 'exists:kelas,id'],
             'jenis_kelamin' => ['required', 'in:L,P'],
         ]);
 
         DB::transaction(function () use ($data, $siswa) {
+            $user = $siswa->user;
+            $usernameIkutNis = $user && $user->username === $siswa->nis;
             $siswa->update($data);
-            $siswa->user()->update(['name' => $data['nama']]);
+            if ($user) {
+                $user->update(array_merge(
+                    ['name' => $data['nama']],
+                    $usernameIkutNis ? ['username' => $data['nis']] : [],
+                ));
+            }
         });
 
         return back()->with('success', 'Data siswa berhasil diperbarui.');
@@ -334,8 +416,29 @@ class AdminController extends Controller
             'kkm' => ['required', 'integer', 'min:0', 'max:100'],
         ]);
         $data['aktif_elearning'] = Mapel::isElearningMapel($data['nama_mapel']);
+
+        // Mapel yang sudah dipakai pengajaran harus tetap menjadi salah satu
+        // dari 5 mapel fokus agar data pengajaran tidak hilang dari e-learning.
+        if ($mapel->pengajaran()->exists() && !$data['aktif_elearning']) {
+            return back()->withErrors([
+                'nama_mapel' => 'Mata pelajaran ini sudah dipakai pada pembagian mengajar. Nama harus tetap salah satu dari 5 mapel fokus e-learning.',
+            ])->withInput();
+        }
+
         $mapel->update($data);
         return back()->with('success', "Mata pelajaran {$mapel->nama_mapel} diperbarui.");
+    }
+
+    public function destroyMapel(Mapel $mapel)
+    {
+        if ($mapel->pengajaran()->exists()) {
+            return back()->with('error', "Mata pelajaran {$mapel->nama_mapel} tidak dapat dihapus karena masih dipakai pada pembagian mengajar.");
+        }
+
+        $nama = $mapel->nama_mapel;
+        $mapel->delete();
+
+        return back()->with('success', "Mata pelajaran {$nama} dihapus.");
     }
 
     // ==================== PENGAJARAN (GURU-MAPEL-KELAS) ====================

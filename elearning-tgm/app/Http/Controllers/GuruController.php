@@ -12,6 +12,7 @@ use App\Models\Materi;
 use App\Models\Nilai;
 use App\Models\Pengajaran;
 use App\Models\PengumpulanTugas;
+use App\Models\Pertemuan;
 use App\Models\Remedial;
 use App\Models\Siswa;
 use App\Models\SoalKuis;
@@ -63,7 +64,8 @@ class GuruController extends Controller
         $tab = $tabMap[$tabRequest] ?? 'dashboard';
         $subtab = match ($tabRequest) {
             'dashboard' => 'dashboard',
-            'kelas', 'materi' => 'materi',
+            'kelas' => 'kursus',
+            'materi' => 'materi',
             'tugas' => 'tugas',
             'bank_soal' => 'bank_soal',
             'kuis' => 'kuis',
@@ -123,7 +125,16 @@ class GuruController extends Controller
         $waliKelas = null;
         $rekapWali = collect();
         $siswaKelas = collect();
+        $pertemuans = collect();
+        $kursusPertemuan = collect();
+        $tugasTanpaPertemuan = collect();
+        $kuisTanpaPertemuan = collect();
+        $selectedTugas = null;
+        $subKelas = in_array($request->query('sub'), ['kursus', 'pengumpulan'], true)
+            ? $request->query('sub')
+            : 'kursus';
         $absensiMap = collect();
+        $rekapAbsensi = collect();
         $tanggalAbsensi = (string) $request->query('tanggal', now()->toDateString());
         if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $tanggalAbsensi) || strtotime($tanggalAbsensi) === false) {
             $tanggalAbsensi = now()->toDateString();
@@ -150,10 +161,47 @@ class GuruController extends Controller
                 ->orderByDesc('id')
                 ->get();
 
-            $kuisList = Kuis::withCount(['soalKuis', 'hasilKuis'])
+            $kuisList = Kuis::withCount(['soalKuis', 'hasilKuis' => fn ($q) => $q->whereNotNull('selesai_pada')])
                 ->where('pengajaran_id', $pengajaran->id)
                 ->orderByDesc('id')
                 ->get();
+        }
+
+        // Daftar pertemuan (topik) untuk halaman Kelas: gabungan pertemuan yang
+        // tersimpan + nomor yang sudah dipakai materi/tugas/kuis/absensi.
+        if ($pengajaran && $subtab === 'kursus') {
+            $pertemuans = Pertemuan::where('pengajaran_id', $pengajaran->id)
+                ->orderBy('nomor')
+                ->get();
+            $judulPerNomor = $pertemuans->pluck('judul', 'nomor');
+
+            $nomorPertemuan = collect()
+                ->merge($pertemuans->pluck('nomor'))
+                ->merge($materis->pluck('pertemuan'))
+                ->merge($tugasList->pluck('pertemuan'))
+                ->merge($kuisList->pluck('pertemuan'))
+                ->filter(fn ($n) => $n !== null && (int) $n > 0)
+                ->map(fn ($n) => (int) $n)
+                ->unique()
+                ->sort()
+                ->values();
+
+            $kursusPertemuan = $nomorPertemuan->map(fn ($nomor) => (object) [
+                'nomor' => $nomor,
+                'judul' => $judulPerNomor[$nomor] ?? null,
+                'record' => $pertemuans->firstWhere('nomor', $nomor),
+                'materi' => $materis->where('pertemuan', $nomor)->values(),
+                'tugas' => $tugasList->where('pertemuan', $nomor)->values(),
+                'kuis' => $kuisList->where('pertemuan', $nomor)->values(),
+            ]);
+
+            $tugasTanpaPertemuan = $tugasList->filter(fn ($t) => !$t->pertemuan)->values();
+            $kuisTanpaPertemuan = $kuisList->filter(fn ($k) => !$k->pertemuan)->values();
+
+            $tugasId = $request->query('tugas_id');
+            if ($tugasId) {
+                $selectedTugas = $tugasList->firstWhere('id', (int) $tugasId);
+            }
         }
 
         $mapelOptions = $pengajaranList->map->mapel->unique('id')->values();
@@ -171,7 +219,10 @@ class GuruController extends Controller
 
         $kuisId = $request->query('kuis_id');
         if ($kuisId && $pengajaran) {
-            $selectedKuis = Kuis::with(['soalKuis.bankSoal', 'hasilKuis.siswa'])
+            $selectedKuis = Kuis::with([
+                'soalKuis.bankSoal',
+                'hasilKuis' => fn ($q) => $q->whereNotNull('selesai_pada')->with('siswa'),
+            ])
                 ->where('id', $kuisId)
                 ->where('pengajaran_id', $pengajaran->id)
                 ->first();
@@ -225,6 +276,14 @@ class GuruController extends Controller
                 ->when($pertemuanAbsensi, fn ($q) => $q->where('pertemuan', $pertemuanAbsensi))
                 ->get()
                 ->keyBy('siswa_id');
+
+            // Rekap jumlah H/S/I/A seluruh pertemuan yang sudah tercatat.
+            $rekapAbsensi = Absensi::where('pengajaran_id', $pengajaran->id)
+                ->selectRaw('siswa_id, status, COUNT(*) as jumlah')
+                ->groupBy('siswa_id', 'status')
+                ->get()
+                ->groupBy('siswa_id')
+                ->map(fn ($rows) => $rows->pluck('jumlah', 'status'));
         }
 
         // Wali kelas
@@ -299,7 +358,9 @@ class GuruController extends Controller
             'bankSoalList', 'kuisList', 'mapelOptions', 'selectedMapelId', 'selectedKuis', 'bankSoalForKuis',
             'rekapRows', 'waliKelas', 'rekapWali', 'kelasOptions',
             'kelasOptionsGuru', 'selectedKelasId', 'pengajaranOptions',
-            'siswaKelas', 'absensiMap', 'tanggalAbsensi', 'pertemuanAbsensi'
+            'siswaKelas', 'absensiMap', 'rekapAbsensi', 'tanggalAbsensi', 'pertemuanAbsensi',
+            'pertemuans', 'kursusPertemuan', 'tugasTanpaPertemuan', 'kuisTanpaPertemuan',
+            'selectedTugas', 'subKelas'
         ));
     }
 
@@ -328,7 +389,49 @@ class GuruController extends Controller
             'tautan' => $data['tautan'] ?? null,
         ]);
 
+        Pertemuan::firstOrCreate([
+            'pengajaran_id' => $pengajaran->id,
+            'nomor' => (int) $data['pertemuan'],
+        ]);
+
         return back()->with('success', 'Materi berhasil diunggah.');
+    }
+
+    public function updateMateri(Request $request, Materi $materi)
+    {
+        $guru = $this->currentGuru();
+        abort_if($materi->pengajaran->guru_id !== $guru->id, 403);
+        $this->assertMapelAktif($materi->pengajaran);
+
+        $data = $request->validate([
+            'pertemuan' => ['required', 'integer', 'min:1', 'max:100'],
+            'judul' => ['required', 'string', 'max:150'],
+            'deskripsi' => ['nullable', 'string'],
+            'file' => ['nullable', 'file', 'mimes:pdf,doc,docx,ppt,pptx,jpg,jpeg,png', 'max:5120'],
+            'tautan' => ['nullable', 'url', 'max:255'],
+        ]);
+
+        if ($request->hasFile('file')) {
+            if ($materi->file_path) {
+                \Illuminate\Support\Facades\Storage::disk('public')->delete($materi->file_path);
+            }
+            $data['file_path'] = $request->file('file')->store('materi', 'public');
+        }
+
+        $materi->update([
+            'pertemuan' => $data['pertemuan'],
+            'judul' => $data['judul'],
+            'deskripsi' => $data['deskripsi'] ?? null,
+            'tautan' => $data['tautan'] ?? null,
+            'file_path' => $data['file_path'] ?? $materi->file_path,
+        ]);
+
+        Pertemuan::firstOrCreate([
+            'pengajaran_id' => $materi->pengajaran_id,
+            'nomor' => (int) $data['pertemuan'],
+        ]);
+
+        return back()->with('success', 'Materi berhasil diperbarui.');
     }
 
     public function destroyMateri(Materi $materi)
@@ -347,6 +450,7 @@ class GuruController extends Controller
         $guru = $this->currentGuru();
         $data = $request->validate([
             'pengajaran_id' => ['required', 'exists:pengajaran,id'],
+            'pertemuan' => ['nullable', 'integer', 'min:1', 'max:100'],
             'judul' => ['required', 'string', 'max:150'],
             'deskripsi' => ['nullable', 'string'],
             'lampiran' => ['nullable', 'file', 'mimes:pdf,doc,docx,jpg,jpeg,png', 'max:5120'],
@@ -359,13 +463,60 @@ class GuruController extends Controller
 
         Tugas::create([
             'pengajaran_id' => $pengajaran->id,
+            'pertemuan' => $data['pertemuan'] ?? null,
             'judul' => $data['judul'],
             'deskripsi' => $data['deskripsi'] ?? null,
             'lampiran' => $lampiranPath,
             'batas_waktu' => $data['batas_waktu'],
         ]);
 
+        if (!empty($data['pertemuan'])) {
+            Pertemuan::firstOrCreate([
+                'pengajaran_id' => $pengajaran->id,
+                'nomor' => (int) $data['pertemuan'],
+            ]);
+        }
+
         return back()->with('success', 'Tugas berhasil dibuat.');
+    }
+
+    public function updateTugas(Request $request, Tugas $tugas)
+    {
+        $guru = $this->currentGuru();
+        abort_if($tugas->pengajaran->guru_id !== $guru->id, 403);
+        $this->assertMapelAktif($tugas->pengajaran);
+
+        $data = $request->validate([
+            'pertemuan' => ['nullable', 'integer', 'min:1', 'max:100'],
+            'judul' => ['required', 'string', 'max:150'],
+            'deskripsi' => ['nullable', 'string'],
+            'lampiran' => ['nullable', 'file', 'mimes:pdf,doc,docx,jpg,jpeg,png', 'max:5120'],
+            'batas_waktu' => ['required', 'date'],
+        ]);
+
+        if ($request->hasFile('lampiran')) {
+            if ($tugas->lampiran) {
+                \Illuminate\Support\Facades\Storage::disk('public')->delete($tugas->lampiran);
+            }
+            $data['lampiran'] = $request->file('lampiran')->store('tugas_lampiran', 'public');
+        }
+
+        $tugas->update([
+            'pertemuan' => $data['pertemuan'] ?? null,
+            'judul' => $data['judul'],
+            'deskripsi' => $data['deskripsi'] ?? null,
+            'batas_waktu' => $data['batas_waktu'],
+            'lampiran' => $data['lampiran'] ?? $tugas->lampiran,
+        ]);
+
+        if (!empty($data['pertemuan'])) {
+            Pertemuan::firstOrCreate([
+                'pengajaran_id' => $tugas->pengajaran_id,
+                'nomor' => (int) $data['pertemuan'],
+            ]);
+        }
+
+        return back()->with('success', 'Tugas berhasil diperbarui.');
     }
 
     public function destroyTugas(Tugas $tugas)
@@ -377,6 +528,73 @@ class GuruController extends Controller
         }
         $tugas->delete();
         return back()->with('success', 'Tugas berhasil dihapus.');
+    }
+
+    public function storePertemuan(Request $request)
+    {
+        $guru = $this->currentGuru();
+        $data = $request->validate([
+            'pengajaran_id' => ['required', 'exists:pengajaran,id'],
+            'nomor' => ['required', 'integer', 'min:1', 'max:100'],
+            'judul' => ['nullable', 'string', 'max:150'],
+        ]);
+
+        $pengajaran = Pengajaran::where('id', $data['pengajaran_id'])
+            ->where('guru_id', $guru->id)
+            ->firstOrFail();
+        $this->assertMapelAktif($pengajaran);
+
+        $pertemuan = Pertemuan::firstOrNew([
+            'pengajaran_id' => $pengajaran->id,
+            'nomor' => (int) $data['nomor'],
+        ]);
+
+        if (isset($data['judul']) && $data['judul'] !== '') {
+            $pertemuan->judul = $data['judul'];
+        }
+        $pertemuan->save();
+
+        return back()->with('success', 'Pertemuan ' . $pertemuan->nomor . ' disimpan.');
+    }
+
+    public function updatePertemuan(Request $request, Pertemuan $pertemuan)
+    {
+        $guru = $this->currentGuru();
+        abort_if($pertemuan->pengajaran->guru_id !== $guru->id, 403);
+
+        $data = $request->validate([
+            'judul' => ['nullable', 'string', 'max:150'],
+        ]);
+
+        $pertemuan->update(['judul' => $data['judul'] ?? null]);
+
+        return back()->with('success', 'Topik pertemuan diperbarui.');
+    }
+
+    public function destroyPertemuan(Pertemuan $pertemuan)
+    {
+        $guru = $this->currentGuru();
+        abort_if($pertemuan->pengajaran->guru_id !== $guru->id, 403);
+
+        $masihBerisi = Materi::where('pengajaran_id', $pertemuan->pengajaran_id)
+            ->where('pertemuan', $pertemuan->nomor)
+            ->exists()
+            || Tugas::where('pengajaran_id', $pertemuan->pengajaran_id)
+                ->where('pertemuan', $pertemuan->nomor)
+                ->exists()
+            || Kuis::where('pengajaran_id', $pertemuan->pengajaran_id)
+                ->where('pertemuan', $pertemuan->nomor)
+                ->exists();
+
+        if ($masihBerisi) {
+            return back()->withErrors([
+                'pertemuan' => 'Pertemuan ' . $pertemuan->nomor . ' masih memiliki materi, tugas, atau kuis. Pindahkan atau hapus isinya lebih dulu.',
+            ]);
+        }
+
+        $pertemuan->delete();
+
+        return back()->with('success', 'Pertemuan ' . $pertemuan->nomor . ' dihapus.');
     }
 
     public function nilaiPengumpulan(Request $request, PengumpulanTugas $pengumpulan)
@@ -453,6 +671,7 @@ class GuruController extends Controller
         $guru = $this->currentGuru();
         $data = $request->validate([
             'pengajaran_id' => ['required', 'exists:pengajaran,id'],
+            'pertemuan' => ['nullable', 'integer', 'min:1', 'max:100'],
             'judul' => ['required', 'string', 'max:150'],
             'durasi_menit' => ['required', 'integer', 'min:1', 'max:300'],
             'jadwal_mulai' => ['required', 'date'],
@@ -462,23 +681,61 @@ class GuruController extends Controller
         $this->assertMapelAktif($pengajaran);
         Kuis::create([
             'pengajaran_id' => $pengajaran->id,
+            'pertemuan' => $data['pertemuan'] ?? null,
             'judul' => $data['judul'],
             'durasi_menit' => $data['durasi_menit'],
             'jadwal_mulai' => $data['jadwal_mulai'],
             'jadwal_selesai' => $data['jadwal_selesai'],
         ]);
-        return redirect()->route('guru.dashboard', ['tab' => 'kuis', 'pengajaran_id' => $pengajaran->id])
-            ->with('success', 'Kuis berhasil dibuat. Tambahkan soal dari bank soal.');
+
+        if (!empty($data['pertemuan'])) {
+            Pertemuan::firstOrCreate([
+                'pengajaran_id' => $pengajaran->id,
+                'nomor' => (int) $data['pertemuan'],
+            ]);
+        }
+
+        return back()->with('success', 'Kuis berhasil dibuat. Tambahkan soal dari bank soal.');
+    }
+
+    public function updateKuis(Request $request, Kuis $kuis)
+    {
+        $guru = $this->currentGuru();
+        abort_if($kuis->pengajaran->guru_id !== $guru->id, 403);
+        $this->assertMapelAktif($kuis->pengajaran);
+
+        $data = $request->validate([
+            'pertemuan' => ['nullable', 'integer', 'min:1', 'max:100'],
+            'judul' => ['required', 'string', 'max:150'],
+            'durasi_menit' => ['required', 'integer', 'min:1', 'max:300'],
+            'jadwal_mulai' => ['required', 'date'],
+            'jadwal_selesai' => ['required', 'date', 'after:jadwal_mulai'],
+        ]);
+
+        $kuis->update([
+            'pertemuan' => $data['pertemuan'] ?? null,
+            'judul' => $data['judul'],
+            'durasi_menit' => $data['durasi_menit'],
+            'jadwal_mulai' => $data['jadwal_mulai'],
+            'jadwal_selesai' => $data['jadwal_selesai'],
+        ]);
+
+        if (!empty($data['pertemuan'])) {
+            Pertemuan::firstOrCreate([
+                'pengajaran_id' => $kuis->pengajaran_id,
+                'nomor' => (int) $data['pertemuan'],
+            ]);
+        }
+
+        return back()->with('success', 'Kuis berhasil diperbarui.');
     }
 
     public function destroyKuis(Kuis $kuis)
     {
         $guru = $this->currentGuru();
         abort_if($kuis->pengajaran->guru_id !== $guru->id, 403);
-        $pengajaranId = $kuis->pengajaran_id;
         $kuis->delete();
-        return redirect()->route('guru.dashboard', ['tab' => 'kuis', 'pengajaran_id' => $pengajaranId])
-            ->with('success', 'Kuis berhasil dihapus.');
+        return back()->with('success', 'Kuis berhasil dihapus.');
     }
 
     public function storeSoalKuis(Request $request, Kuis $kuis)
@@ -598,6 +855,13 @@ class GuruController extends Controller
         $nilaiKelas = Nilai::whereIn('pengajaran_id', $pengajaranKelas->pluck('id'))->get();
         $siswaKelas = Siswa::where('kelas_id', $waliKelas->id)->orderBy('nama')->get();
 
+        // Sama seperti tampilan wali kelas: nilai akhir hanya dihitung bila
+        // keempat komponen terisi; sel dibiarkan kosong bila belum lengkap.
+        $komponenWali = [];
+        foreach ($pengajaranKelas as $p) {
+            $komponenWali[$p->id] = NilaiService::komponenUntukPengajaran((int) $p->id);
+        }
+
         $header = ['NIS', 'Nama'];
         foreach ($pengajaranKelas as $p) {
             $header[] = $p->mapel->nama_mapel;
@@ -610,8 +874,16 @@ class GuruController extends Controller
             $vals = [];
             foreach ($pengajaranKelas as $p) {
                 $n = $nilaiKelas->first(fn ($x) => $x->pengajaran_id == $p->id && $x->siswa_id == $s->id);
-                $row[] = $n ? (float) $n->nilai_akhir : null;
-                if ($n) $vals[] = (float) $n->nilai_akhir;
+                $k = $komponenWali[$p->id] ?? ['nilai_tugas' => [], 'rata_kuis' => []];
+                $lengkap = NilaiService::komponenLengkap(
+                    $k['nilai_tugas'][$s->id] ?? null,
+                    $k['rata_kuis'][$s->id] ?? null,
+                    $n && $n->nilai_uts !== null ? (float) $n->nilai_uts : null,
+                    $n && $n->nilai_uas !== null ? (float) $n->nilai_uas : null,
+                );
+                $akhir = $lengkap && $n ? (float) $n->nilai_akhir : null;
+                $row[] = $akhir;
+                if ($akhir !== null) $vals[] = $akhir;
             }
             $row[] = count($vals) ? round(array_sum($vals) / count($vals), 2) : null;
             $rows[] = $row;

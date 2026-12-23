@@ -23,6 +23,7 @@ Route::middleware(['auth', 'role:admin'])->prefix('admin')->name('admin.')->grou
     Route::put('/guru/{guru}', [AdminController::class, 'updateGuru'])->name('guru.update');
     Route::delete('/guru/{guru}', [AdminController::class, 'destroyGuru'])->name('guru.destroy');
 
+    Route::get('/siswa/cari', [AdminController::class, 'cariSiswa'])->name('siswa.cari');
     Route::post('/siswa', [AdminController::class, 'storeSiswa'])->name('siswa.store');
     Route::put('/siswa/{siswa}', [AdminController::class, 'updateSiswa'])->name('siswa.update');
     Route::delete('/siswa/{siswa}', [AdminController::class, 'destroySiswa'])->name('siswa.destroy');
@@ -34,10 +35,12 @@ Route::middleware(['auth', 'role:admin'])->prefix('admin')->name('admin.')->grou
 
     Route::post('/mapel', [AdminController::class, 'storeMapel'])->name('mapel.store');
     Route::post('/mapel/{mapel}', [AdminController::class, 'updateMapel'])->name('mapel.update');
+    Route::delete('/mapel/{mapel}', [AdminController::class, 'destroyMapel'])->name('mapel.destroy');
 
     Route::post('/pengajaran', [AdminController::class, 'storePengajaran'])->name('pengajaran.store');
     Route::delete('/pengajaran/{pengajaran}', [AdminController::class, 'destroyPengajaran'])->name('pengajaran.destroy');
 
+    Route::get('/users/cari', [AdminController::class, 'cariUser'])->name('users.cari');
     Route::post('/users/{user}/reset-password', [AdminController::class, 'resetPassword'])->name('users.resetPassword');
     Route::patch('/profil', [AdminController::class, 'updateProfil'])->name('profil.update');
     Route::put('/password', [AdminController::class, 'updatePassword'])->name('password.update');
@@ -47,15 +50,22 @@ Route::middleware(['auth', 'role:admin'])->prefix('admin')->name('admin.')->grou
 Route::middleware(['auth', 'role:guru'])->prefix('guru')->name('guru.')->group(function () {
     Route::get('/dashboard', [GuruController::class, 'dashboard'])->name('dashboard');
     Route::post('/materi', [GuruController::class, 'storeMateri'])->name('materi.store');
+    Route::put('/materi/{materi}', [GuruController::class, 'updateMateri'])->name('materi.update');
     Route::delete('/materi/{materi}', [GuruController::class, 'destroyMateri'])->name('materi.destroy');
     Route::post('/tugas', [GuruController::class, 'storeTugas'])->name('tugas.store');
+    Route::put('/tugas/{tugas}', [GuruController::class, 'updateTugas'])->name('tugas.update');
     Route::delete('/tugas/{tugas}', [GuruController::class, 'destroyTugas'])->name('tugas.destroy');
     Route::post('/pengumpulan/{pengumpulan}/nilai', [GuruController::class, 'nilaiPengumpulan'])->name('pengumpulan.nilai');
+
+    Route::post('/pertemuan', [GuruController::class, 'storePertemuan'])->name('pertemuan.store');
+    Route::put('/pertemuan/{pertemuan}', [GuruController::class, 'updatePertemuan'])->name('pertemuan.update');
+    Route::delete('/pertemuan/{pertemuan}', [GuruController::class, 'destroyPertemuan'])->name('pertemuan.destroy');
 
     Route::post('/bank-soal', [GuruController::class, 'storeBankSoal'])->name('bankSoal.store');
     Route::delete('/bank-soal/{bankSoal}', [GuruController::class, 'destroyBankSoal'])->name('bankSoal.destroy');
 
     Route::post('/kuis', [GuruController::class, 'storeKuis'])->name('kuis.store');
+    Route::put('/kuis/{kuis}', [GuruController::class, 'updateKuis'])->name('kuis.update');
     Route::delete('/kuis/{kuis}', [GuruController::class, 'destroyKuis'])->name('kuis.destroy');
     Route::post('/kuis/{kuis}/soal', [GuruController::class, 'storeSoalKuis'])->name('kuis.soal.store');
     Route::delete('/kuis-soal/{soalKuis}', [GuruController::class, 'destroySoalKuis'])->name('kuis.soal.destroy');

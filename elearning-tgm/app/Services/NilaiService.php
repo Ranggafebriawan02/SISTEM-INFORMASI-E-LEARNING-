@@ -48,6 +48,7 @@ class NilaiService
     public static function rataKuis(int $pengajaranId, int $siswaId): ?float
     {
         $avg = HasilKuis::where('siswa_id', $siswaId)
+            ->whereNotNull('selesai_pada')
             ->whereHas('kuis', fn ($q) => $q->where('pengajaran_id', $pengajaranId))
             ->avg('skor');
 
@@ -115,7 +116,8 @@ class NilaiService
             ->map(fn ($v) => round((float) $v, 2))
             ->toArray();
 
-        $rataKuis = HasilKuis::whereHas('kuis', fn ($q) => $q->where('pengajaran_id', $pengajaranId))
+        $rataKuis = HasilKuis::whereNotNull('selesai_pada')
+            ->whereHas('kuis', fn ($q) => $q->where('pengajaran_id', $pengajaranId))
             ->select('siswa_id', DB::raw('AVG(skor) as rata'))
             ->groupBy('siswa_id')
             ->pluck('rata', 'siswa_id')

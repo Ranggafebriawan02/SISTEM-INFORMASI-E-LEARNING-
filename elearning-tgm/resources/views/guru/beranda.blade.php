@@ -1,62 +1,96 @@
-{{-- Halaman: Dashboard --}}
-    <div class="grid grid-cols-2 sm:grid-cols-4 gap-4">
-      @foreach([
-          ['Tugas Diberikan', $stats['tugas_diberikan']],
-          ['Tugas Dikumpulkan', $stats['tugas_dikumpulkan']],
-          ['Belum Diperiksa', $stats['tugas_belum_diperiksa']],
-          ['Kuis Dibuat', $stats['kuis_total']],
-      ] as [$judulStat, $jumlahStat])
-        <div class="card p-5">
-          <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">{{ $judulStat }}</p>
-          <p class="text-3xl font-bold text-slate-900 mt-2 tabular-nums">{{ $jumlahStat }}</p>
-        </div>
-      @endforeach
-    </div>
+{{-- Halaman: Dashboard guru — ringkas tanpa kartu --}}
+@php
+    $angkaRingkas = [
+        ['Tugas diberikan', (int) $stats['tugas_diberikan'], false],
+        ['Dikumpulkan', (int) $stats['tugas_dikumpulkan'], false],
+        ['Belum diperiksa', (int) $stats['tugas_belum_diperiksa'], (int) $stats['tugas_belum_diperiksa'] > 0],
+        ['Kuis dibuat', (int) $stats['kuis_total'], false],
+    ];
+@endphp
 
-    <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
-      <div class="card p-5 lg:col-span-2 space-y-3">
-        <h3 class="text-base font-bold text-slate-900">Aktivitas Pengumpulan Terbaru</h3>
-        @forelse($pengumpulanTerbaru as $pg)
-          <div class="flex flex-wrap items-center justify-between gap-2 p-3 rounded-lg bg-slate-50 border border-slate-200 text-sm">
-            <div class="min-w-0">
-              <p class="font-semibold text-slate-900 truncate">{{ $pg->siswa->nama ?? '-' }} — {{ $pg->tugas->judul ?? '-' }}</p>
-              <p class="text-xs text-slate-500">{{ $pg->tugas->pengajaran->mapel->nama_mapel ?? '-' }} • {{ $pg->dikumpulkan_pada ? \Carbon\Carbon::parse($pg->dikumpulkan_pada)->format('d M Y H:i') : '-' }}</p>
-            </div>
-            @if($pg->nilai !== null)
-              <span class="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700">Nilai {{ $pg->nilai }}</span>
-            @else
-              <span class="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-700">Belum Dinilai</span>
-            @endif
-          </div>
+<div class="border-y border-stone-200 py-4">
+  <div class="grid grid-cols-2 sm:grid-cols-4 gap-x-4 gap-y-5">
+    @foreach($angkaRingkas as [$labelAngka, $nilaiAngka, $sorotBrand])
+      <div>
+        <p class="text-xs font-medium text-stone-500">{{ $labelAngka }}</p>
+        <p class="mt-1 text-2xl font-bold tabular-nums {{ $sorotBrand ? 'text-brand-700' : 'text-stone-900' }}">{{ $nilaiAngka }}</p>
+      </div>
+    @endforeach
+  </div>
+</div>
+
+<div class="grid grid-cols-1 lg:grid-cols-3 gap-x-8 gap-y-8 mt-8">
+  <section class="lg:col-span-2 min-w-0">
+    <h2 class="text-sm font-semibold text-stone-900">Pengumpulan terbaru</h2>
+    <div class="mt-3 overflow-x-auto">
+      <table class="w-full text-sm min-w-[520px]">
+        <thead>
+          <tr class="border-b border-stone-200">
+            <th>Siswa</th>
+            <th>Tugas</th>
+            <th>Waktu</th>
+            <th>Nilai</th>
+          </tr>
+        </thead>
+        <tbody>
+          @forelse($pengumpulanTerbaru as $pg)
+            <tr class="border-b border-stone-100">
+              <td class="font-medium text-stone-900">{{ $pg->siswa->nama ?? '-' }}</td>
+              <td class="text-stone-700">{{ $pg->tugas->judul ?? '-' }}</td>
+              <td class="text-stone-500 whitespace-nowrap">
+                {{ $pg->dikumpulkan_pada ? \Carbon\Carbon::parse($pg->dikumpulkan_pada)->format('d M Y H:i') : '-' }}
+              </td>
+              <td class="tabular-nums">
+                @if($pg->nilai !== null)
+                  <span class="font-semibold text-success-700">{{ $pg->nilai }}</span>
+                @else
+                  <span class="text-stone-400">&mdash;</span>
+                @endif
+              </td>
+            </tr>
+          @empty
+            <tr>
+              <td colspan="4" class="text-center text-stone-500 py-6">Belum ada pengumpulan tugas dari siswa.</td>
+            </tr>
+          @endforelse
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <div class="space-y-8">
+    <section>
+      <h2 class="text-sm font-semibold text-stone-900">Tugas terbaru</h2>
+      <ul class="mt-2 divide-y divide-stone-100">
+        @forelse($tugasTerbaru as $t)
+          <li>
+            <a href="{{ route('guru.dashboard', ['tab' => 'tugas', 'kelas_id' => $selectedKelasId, 'pengajaran_id' => $t->pengajaran_id]) }}"
+               class="group block py-2.5">
+              <span class="block text-sm font-medium text-stone-800 group-hover:text-brand-700">{{ $t->judul }}</span>
+              <span class="block text-xs text-stone-500 mt-0.5">Batas {{ \Carbon\Carbon::parse($t->batas_waktu)->format('d M Y H:i') }}</span>
+            </a>
+          </li>
         @empty
-          <p class="text-sm text-slate-500 text-center py-4">Belum ada pengumpulan tugas dari siswa.</p>
+          <li class="py-3 text-sm text-stone-500">Belum ada tugas.</li>
         @endforelse
-      </div>
+      </ul>
+    </section>
 
-      <div class="space-y-4">
-        <div class="card p-5 space-y-3">
-          <h3 class="text-base font-bold text-slate-900">Tugas Terbaru</h3>
-          @forelse($tugasTerbaru as $t)
-            <a href="{{ route('guru.dashboard', ['tab' => 'tugas', 'kelas_id' => $selectedKelasId, 'pengajaran_id' => $t->pengajaran_id]) }}" class="block -mx-2 px-2 py-2 rounded-lg text-sm font-medium text-slate-700 hover:bg-slate-50 hover:text-indigo-700 transition">
-              {{ $t->judul }}
-              <span class="block text-xs font-normal text-slate-500">{{ $t->pengajaran->mapel->nama_mapel ?? '-' }} • Batas {{ \Carbon\Carbon::parse($t->batas_waktu)->format('d M Y H:i') }}</span>
+    <section>
+      <h2 class="text-sm font-semibold text-stone-900">Kuis terbaru</h2>
+      <ul class="mt-2 divide-y divide-stone-100">
+        @forelse($kuisTerbaru as $k)
+          <li>
+            <a href="{{ route('guru.dashboard', ['tab' => 'kuis', 'kelas_id' => $selectedKelasId, 'pengajaran_id' => $k->pengajaran_id]) }}"
+               class="group block py-2.5">
+              <span class="block text-sm font-medium text-stone-800 group-hover:text-brand-700">{{ $k->judul }}</span>
+              <span class="block text-xs text-stone-500 mt-0.5">Mulai {{ \Carbon\Carbon::parse($k->jadwal_mulai)->format('d M Y H:i') }}</span>
             </a>
-          @empty
-            <p class="text-sm text-slate-500">Belum ada tugas.</p>
-          @endforelse
-        </div>
-
-        <div class="card p-5 space-y-3">
-          <h3 class="text-base font-bold text-slate-900">Kuis Terbaru</h3>
-          @forelse($kuisTerbaru as $k)
-            <a href="{{ route('guru.dashboard', ['tab' => 'kuis', 'kelas_id' => $selectedKelasId, 'pengajaran_id' => $k->pengajaran_id]) }}" class="block -mx-2 px-2 py-2 rounded-lg text-sm font-medium text-slate-700 hover:bg-slate-50 hover:text-indigo-700 transition">
-              {{ $k->judul }}
-              <span class="block text-xs font-normal text-slate-500">{{ $k->pengajaran->mapel->nama_mapel ?? '-' }} • {{ \Carbon\Carbon::parse($k->jadwal_mulai)->format('d M Y H:i') }}</span>
-            </a>
-          @empty
-            <p class="text-sm text-slate-500">Belum ada kuis.</p>
-          @endforelse
-        </div>
-      </div>
-    </div>
-
+          </li>
+        @empty
+          <li class="py-3 text-sm text-stone-500">Belum ada kuis.</li>
+        @endforelse
+      </ul>
+    </section>
+  </div>
+</div>

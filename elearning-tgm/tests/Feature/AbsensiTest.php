@@ -119,9 +119,9 @@ class AbsensiTest extends TestCase
         $this->assertSame('S', $tersimpan->status);
         $this->assertSame('Demam', $tersimpan->keterangan);
 
-        $this->bukaAbsensi('2026-01-05', 2)
-            ->assertSee('value="S" selected', false)
-            ->assertSee('Demam');
+        $html = $this->bukaAbsensi('2026-01-05', 2)->getContent();
+        $this->assertMatchesRegularExpression('/name="status\[' . $this->siswa1->id . '\]" value="S"\s+class="sr-only peer"\s+checked/s', $html);
+        $this->assertStringContainsString('Demam', $html);
     }
 
     public function test_pertemuan_berbeda_tanggal_sama_tidak_saling_menimpa(): void
@@ -134,9 +134,9 @@ class AbsensiTest extends TestCase
         $this->assertDatabaseHas('absensis', ['siswa_id' => $this->siswa1->id, 'pertemuan' => 2, 'status' => 'A']);
 
         // Membuka pertemuan 1 tidak boleh menampilkan status pertemuan 2.
-        $this->bukaAbsensi('2026-01-05', 1)
-            ->assertSee('value="S" selected', false)
-            ->assertDontSee('value="A" selected', false);
+        $html = $this->bukaAbsensi('2026-01-05', 1)->getContent();
+        $this->assertMatchesRegularExpression('/name="status\[' . $this->siswa1->id . '\]" value="S"\s+class="sr-only peer"\s+checked/s', $html);
+        $this->assertDoesNotMatchRegularExpression('/name="status\[' . $this->siswa1->id . '\]" value="A"\s+class="sr-only peer"\s+checked/s', $html);
     }
 
     public function test_simpan_ulang_pertemuan_dan_tanggal_sama_memperbarui(): void
@@ -161,9 +161,30 @@ class AbsensiTest extends TestCase
         $this->assertSame('S', Absensi::where('siswa_id', $this->siswa1->id)->whereDate('tanggal', '2026-01-05')->first()?->status);
         $this->assertSame('H', Absensi::where('siswa_id', $this->siswa1->id)->whereDate('tanggal', '2026-01-12')->first()?->status);
 
-        $this->bukaAbsensi('2026-01-12', 1)
-            ->assertSee('value="H" selected', false)
-            ->assertDontSee('value="S" selected', false);
+        $html = $this->bukaAbsensi('2026-01-12', 1)->getContent();
+        $this->assertMatchesRegularExpression('/name="status\[' . $this->siswa1->id . '\]" value="H"\s+class="sr-only peer"\s+checked/s', $html);
+        $this->assertDoesNotMatchRegularExpression('/name="status\[' . $this->siswa1->id . '\]" value="S"\s+class="sr-only peer"\s+checked/s', $html);
+    }
+
+    public function test_rekap_kehadiran_menampilkan_jumlah_h_s_i_a(): void
+    {
+        $this->simpanAbsensi('2026-01-05', 1, [
+            $this->siswa1->id => 'S',
+            $this->siswa2->id => 'H',
+        ]);
+        $this->simpanAbsensi('2026-01-12', 2, [
+            $this->siswa1->id => 'H',
+            $this->siswa2->id => 'A',
+        ]);
+        $this->simpanAbsensi('2026-01-19', 3, [
+            $this->siswa1->id => 'I',
+            $this->siswa2->id => 'H',
+        ]);
+
+        $this->bukaAbsensi('2026-01-05', 1)
+            ->assertSee('Rekap Kehadiran')
+            ->assertSeeInOrder(['Budi', '1', '1', '1', '0', '3'])
+            ->assertSeeInOrder(['Citra', '2', '0', '0', '1', '3']);
     }
 
     public function test_pertemuan_default_adalah_pertemuan_berikutnya(): void

@@ -20,7 +20,7 @@ flowchart LR
         UC4(Kelola Materi Pembelajaran)
         UC5(Kelola Tugas & Penilaian)
         UC6(Kelola Bank Soal & Kuis Online)
-        UC7(Kelola Absensi H/S/I/A)
+        UC7(Kelola Absensi H/S/I/A & Rekap Kehadiran)
         UC8(Rekap Nilai, KKM & Ekspor Excel)
         UC9(Kelola Tugas & Nilai Remedial)
         UC10(Rekap Wali Kelas & Cetak Rapor)
@@ -86,25 +86,26 @@ flowchart TD
 
 ## 3. Class Diagram (OOP / Laravel Models)
 
+Disesuaikan dengan model aktual di `elearning-tgm/app/Models` per 23 Desember 2026.
+
 ```mermaid
 classDiagram
     class User {
         +int id
         +string username
+        +string name
+        +string email
         +string password
         +enum role
     }
     class Guru {
         +int id
+        +int user_id
         +string kode_guru
         +string nama
         +string nip
-    }
-    class Siswa {
-        +int id
-        +string nis
-        +string nama
-        +enum jenis_kelamin
+        +string no_hp
+        +string tugas_tambahan
     }
     class Kelas {
         +int id
@@ -112,11 +113,15 @@ classDiagram
         +enum tingkat
         +int wali_kelas_id
     }
-    class Mapel {
+    class Siswa {
         +int id
-        +string nama_mapel
-        +int kkm
-        +bool aktif_elearning
+        +int user_id
+        +int kelas_id
+        +string nis
+        +string nama
+        +enum jenis_kelamin
+        +string no_hp
+        +string alamat
     }
     class TahunAjaran {
         +int id
@@ -124,29 +129,95 @@ classDiagram
         +enum semester
         +bool is_active
     }
+    class Mapel {
+        +int id
+        +string nama_mapel
+        +int kkm
+        +bool aktif_elearning
+        +isElearningMapel()
+    }
     class Pengajaran {
         +int id
+        +int guru_id
+        +int mapel_id
+        +int kelas_id
+        +int tahun_ajaran_id
         +int kkm
+    }
+    class Pertemuan {
+        +int id
+        +int pengajaran_id
+        +int nomor
+        +string judul
     }
     class Materi {
         +int id
+        +int pengajaran_id
         +int pertemuan
         +string judul
+        +text deskripsi
         +string file_path
         +string tautan
     }
     class Tugas {
         +int id
+        +int pengajaran_id
+        +int pertemuan
         +string judul
+        +text deskripsi
+        +string lampiran
         +datetime batas_waktu
+    }
+    class PengumpulanTugas {
+        +int id
+        +int tugas_id
+        +int siswa_id
+        +string file_path
+        +enum status
+        +decimal nilai
+        +text komentar
+        +timestamp dikumpulkan_pada
+    }
+    class BankSoal {
+        +int id
+        +int guru_id
+        +int mapel_id
+        +enum jenis
+        +text pertanyaan
+        +string opsi_a
+        +string opsi_b
+        +string opsi_c
+        +string opsi_d
+        +string kunci_jawaban
     }
     class Kuis {
         +int id
+        +int pengajaran_id
+        +int pertemuan
         +string judul
         +int durasi_menit
+        +datetime jadwal_mulai
+        +datetime jadwal_selesai
+    }
+    class SoalKuis {
+        +int id
+        +int kuis_id
+        +int bank_soal_id
+        +int bobot
+    }
+    class HasilKuis {
+        +int id
+        +int kuis_id
+        +int siswa_id
+        +json jawaban_json
+        +timestamp mulai_pada
+        +decimal skor
+        +timestamp selesai_pada
     }
     class Nilai {
         +int id
+        +int pengajaran_id
+        +int siswa_id
         +decimal nilai_tugas_luring
         +decimal nilai_uts
         +decimal nilai_uas
@@ -154,9 +225,28 @@ classDiagram
     }
     class Remedial {
         +int id
+        +int nilai_id
         +text tugas_remedial
+        +string file_jawaban
         +decimal nilai_remedial
         +enum status
+    }
+    class Absensi {
+        +int id
+        +int pengajaran_id
+        +int siswa_id
+        +date tanggal
+        +int pertemuan
+        +enum status
+        +string keterangan
+    }
+    class NilaiService {
+        +BOBOT_PERSEN
+        +komponenLengkap()
+        +hitungAkhir()
+        +komponenUntukPengajaran()
+        +komponenUntukSiswa()
+        +recalc()
     }
 
     User "1" --> "0..1" Guru
@@ -167,12 +257,25 @@ classDiagram
     Mapel "1" --> "*" Pengajaran
     Kelas "1" --> "*" Pengajaran
     TahunAjaran "1" --> "*" Pengajaran
+    Pengajaran "1" --> "*" Pertemuan
     Pengajaran "1" --> "*" Materi
     Pengajaran "1" --> "*" Tugas
     Pengajaran "1" --> "*" Kuis
     Pengajaran "1" --> "*" Nilai
+    Pengajaran "1" --> "*" Absensi
+    Tugas "1" --> "*" PengumpulanTugas
+    Siswa "1" --> "*" PengumpulanTugas
+    Guru "1" --> "*" BankSoal
+    Mapel "1" --> "*" BankSoal
+    Kuis "1" --> "*" SoalKuis
+    BankSoal "1" --> "*" SoalKuis
+    Kuis "1" --> "*" HasilKuis
+    Siswa "1" --> "*" HasilKuis
     Siswa "1" --> "*" Nilai
+    Siswa "1" --> "*" Absensi
     Nilai "1" --> "*" Remedial
+    NilaiService ..> Nilai : menghitung
+    NilaiService ..> HasilKuis : membaca skor
 ```
 
 ---

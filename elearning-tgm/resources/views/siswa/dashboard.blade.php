@@ -22,10 +22,8 @@
     $judulTab = match ($tab) {
         'mapel'      => $pilih ? $pilih->mapel->nama_mapel : 'Mata Pelajaran',
         'pengaturan' => 'Pengaturan',
-        default      => 'Dashboard',
+        default      => 'Halo, ' . \Illuminate\Support\Str::before(trim($siswa->nama), ' '),
     };
-
-    $cover = ['bg-indigo-400', 'bg-slate-400', 'bg-indigo-600'];
 
     // Progres per mata pelajaran = (tugas dikumpulkan + kuis selesai) / (semua tugas + kuis)
     $progres = [];
@@ -47,38 +45,6 @@
 
     $tugasBelum = $tugasList->filter(fn ($x) => !$x->pengumpulan->first())->sortBy('batas_waktu');
     $tugasSudah = $tugasList->filter(fn ($x) => (bool) $x->pengumpulan->first())->sortByDesc('updated_at');
-
-    // Timeline tugas baru, kuis, dan batas waktu pengumpulan
-    $timeline = collect();
-    foreach ($tugasList as $t) {
-        $kumpul = $t->pengumpulan->first();
-        $timeline->push([
-            'jenis'       => 'Tugas',
-            'badge'       => 'bg-indigo-50 text-indigo-700 border-indigo-200',
-            'judul'       => $t->judul,
-            'mapel'       => $t->pengajaran->mapel->nama_mapel,
-            'waktu'       => \Carbon\Carbon::parse($t->batas_waktu),
-            'label_waktu' => 'Batas: ' . $fmtWaktu($t->batas_waktu),
-            'status'      => $kumpul
-                ? ($kumpul->nilai !== null ? 'Sudah Dinilai (' . $kumpul->nilai . ')' : strtoupper(str_replace('_', ' ', $kumpul->status)))
-                : 'Belum Mengumpulkan',
-            'url'         => route('siswa.dashboard', ['tab' => 'mapel', 'pengajaran' => $t->pengajaran->id]),
-        ]);
-    }
-    foreach ($kuisList as $k) {
-        $hasil = $k->hasilKuis->first();
-        $timeline->push([
-            'jenis'       => 'Kuis',
-            'badge'       => 'bg-amber-50 text-amber-700 border-amber-200',
-            'judul'       => $k->judul,
-            'mapel'       => $k->pengajaran->mapel->nama_mapel,
-            'waktu'       => \Carbon\Carbon::parse($k->jadwal_selesai),
-            'label_waktu' => 'Selesai: ' . $fmtWaktu($k->jadwal_selesai),
-            'status'      => $hasil ? 'Selesai (' . number_format($hasil->skor, 2) . ')' : 'Belum Dikerjakan',
-            'url'         => route('siswa.kuis.show', $k),
-        ]);
-    }
-    $timeline = $timeline->sortBy('waktu')->take(6);
 @endphp
 
 @section('breadcrumb')
@@ -96,7 +62,11 @@
 
 @section('page_subtitle', $pilih
     ? ('Guru: ' . $pilih->guru->nama . ' • KKM ' . $pilih->kkm)
-    : ($siswa->nama . ' • NIS ' . $siswa->nis . ' • Kelas ' . $siswa->kelas->nama_kelas))
+    : ($tab === 'dashboard'
+        ? ('Kelas ' . $siswa->kelas->nama_kelas . ($tugasBelum->count()
+            ? ' · ' . $tugasBelum->count() . ' tugas menunggu dikumpulkan'
+            : ' · Semua tugas sudah dikumpulkan'))
+        : ($siswa->nama . ' • NIS ' . $siswa->nis . ' • Kelas ' . $siswa->kelas->nama_kelas)))
 
 @section('subnav')
     @if($pilih)

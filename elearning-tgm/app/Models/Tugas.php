@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 class Tugas extends Model
 {
     protected $table = 'tugas';
-    protected $fillable = ['pengajaran_id', 'judul', 'deskripsi', 'lampiran', 'batas_waktu'];
+    protected $fillable = ['pengajaran_id', 'pertemuan', 'judul', 'deskripsi', 'lampiran', 'batas_waktu'];
 
     public function pengajaran()
     {

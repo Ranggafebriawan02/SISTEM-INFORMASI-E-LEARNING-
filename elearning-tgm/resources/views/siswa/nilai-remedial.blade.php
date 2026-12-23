@@ -74,10 +74,17 @@
                             @if($rem->nilai_remedial !== null)
                                 <p class="text-xs">Nilai remedial: <strong>{{ $rem->nilai_remedial }}</strong></p>
                             @endif
-                            <form method="POST" action="{{ route('siswa.remedial.kumpul', $rem) }}" enctype="multipart/form-data" class="flex flex-col sm:flex-row gap-2">
+                            <form method="POST" action="{{ route('siswa.remedial.kumpul', $rem) }}" enctype="multipart/form-data" class="flex flex-col sm:flex-row sm:items-start gap-2">
                                 @csrf
-                                <input type="file" name="file_jawaban" required class="text-xs border rounded-lg p-2 flex-1 bg-white" />
-                                <button type="submit" class="btn-primary">{{ $rem->file_jawaban ? 'Kumpulkan Ulang' : 'Kumpulkan Jawaban' }}</button>
+                                <div class="flex-1 min-w-0">
+                                    <input type="file" name="file_jawaban"
+                                           data-filepond="tugas" data-filepond-required
+                                           class="text-xs border rounded-lg p-2 w-full bg-white" />
+                                </div>
+                                <button type="submit" class="btn-primary">
+                                    <i data-lucide="upload" class="w-4 h-4 mr-1.5" aria-hidden="true"></i>
+                                    {{ $rem->file_jawaban ? 'Kumpulkan Ulang' : 'Kumpulkan Jawaban' }}
+                                </button>
                             </form>
                         </div>
                     @empty

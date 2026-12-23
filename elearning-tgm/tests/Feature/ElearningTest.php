@@ -229,8 +229,10 @@ class ElearningTest extends TestCase
         ]);
         $soal = SoalKuis::create(['kuis_id' => $kuis->id, 'bank_soal_id' => $bankSoal->id, 'bobot' => 10]);
 
-        // Siswa mengerjakan kuis -> skor masuk komponen Ulangan Harian; nilai akhir masih 0 (komponen belum lengkap).
+        // Siswa membuka kuis (waktu mulai tercatat di server) lalu mengerjakan
+        // -> skor masuk komponen Ulangan Harian; nilai akhir masih 0 (komponen belum lengkap).
         $this->actingAs($budi->user);
+        $this->get(route('siswa.kuis.show', $kuis))->assertOk();
         $this->post(route('siswa.kuis.submit', $kuis), ['jawaban' => [$soal->id => 'A']])
             ->assertRedirect(route('siswa.kuis.show', $kuis));
         $this->assertDatabaseHas('hasil_kuis', ['kuis_id' => $kuis->id, 'siswa_id' => $budi->id, 'skor' => 100]);
@@ -521,15 +523,14 @@ class ElearningTest extends TestCase
         // Dashboard default (Beranda): kartu jumlah + semua tugas lintas mapel.
         $this->get(route('siswa.dashboard'))
             ->assertOk()
-            ->assertSee('Jumlah Mapel')
-            ->assertSee('Jumlah Materi')
-            ->assertSee('Jumlah Tugas')
-            ->assertSee('Jumlah Kuis')
-            ->assertSee('Semua Tugas yang Ditugaskan')
+            ->assertSee('Tugas menunggu')
+            ->assertSee('Kuis terdekat')
+            ->assertSee('Mata pelajaran')
+            ->assertSee('Materi tersedia')
+            ->assertSee('Tugas menunggu dikumpulkan')
             ->assertSee('2 tugas')
             ->assertSee('Tugas Matematika Satu')
             ->assertSee('Tugas Kimia Satu')
-            ->assertSee('Belum dikumpulkan')
             ->assertSee('Mata Pelajaran Saya');
     }
 
@@ -550,6 +551,7 @@ class ElearningTest extends TestCase
         $kelasBaru = $this->buatKelas('XI.2', 'XI');
         $siswa = $this->buatSiswa($kelasLama, '1001', 'Budi');
         $this->put(route('admin.siswa.update', $siswa), [
+            'nis' => '1001',
             'nama' => 'Budi Revisi',
             'kelas_id' => $kelasBaru->id,
             'jenis_kelamin' => 'P',
@@ -562,5 +564,136 @@ class ElearningTest extends TestCase
             'wali_kelas_id' => $guru->id,
         ])->assertSessionHas('success');
         $this->assertDatabaseHas('kelas', ['id' => $kelasLama->id, 'nama_kelas' => 'XII.9', 'wali_kelas_id' => $guru->id]);
+    }
+
+    public function test_durasi_kuis_ditegakkan_di_server(): void
+    {
+        $guru = $this->buatGuru();
+        $kelas = $this->buatKelas();
+        $matematika = $this->buatMapel('Matematika', true);
+        $pengajaran = $this->buatPengajaran($guru, $matematika, $kelas);
+        $siswa = $this->buatSiswa($kelas, '1001', 'Budi');
+
+        $bankSoal = BankSoal::create([
+            'guru_id' => $guru->id,
+            'mapel_id' => $matematika->id,
+            'jenis' => 'pilihan_ganda',
+            'pertanyaan' => '2 + 2 = ?',
+            'opsi_a' => '4',
+            'opsi_b' => '3',
+            'opsi_c' => '5',
+            'opsi_d' => '6',
+            'kunci_jawaban' => 'A',
+        ]);
+        $kuis = Kuis::create([
+            'pengajaran_id' => $pengajaran->id,
+            'judul' => 'Kuis Durasi',
+            'durasi_menit' => 5,
+            'jadwal_mulai' => now()->subMinute(),
+            'jadwal_selesai' => now()->addHour(),
+        ]);
+        $soal = SoalKuis::create(['kuis_id' => $kuis->id, 'bank_soal_id' => $bankSoal->id, 'bobot' => 10]);
+
+        $this->actingAs($siswa->user);
+
+        // Membuka halaman kuis mencatat waktu mulai di server, belum dianggap selesai.
+        $this->get(route('siswa.kuis.show', $kuis))->assertOk();
+        $this->assertDatabaseHas('hasil_kuis', [
+            'kuis_id' => $kuis->id,
+            'siswa_id' => $siswa->id,
+            'selesai_pada' => null,
+        ]);
+        $this->assertNull(\App\Services\NilaiService::rataKuis($pengajaran->id, $siswa->id));
+
+        // Lewat durasi 5 menit + toleransi: pengumpulan ditolak server.
+        $this->travel(7)->minutes();
+        $this->post(route('siswa.kuis.submit', $kuis), ['jawaban' => [$soal->id => 'A']])
+            ->assertSessionHasErrors('kuis');
+        $this->assertDatabaseHas('hasil_kuis', [
+            'kuis_id' => $kuis->id,
+            'siswa_id' => $siswa->id,
+            'selesai_pada' => null,
+        ]);
+
+        // Membuka lagi setelah waktu habis -> otomatis dikumpulkan dengan jawaban tersimpan (kosong).
+        $this->get(route('siswa.kuis.show', $kuis))->assertRedirect(route('siswa.kuis.show', $kuis));
+        $this->assertDatabaseMissing('hasil_kuis', [
+            'kuis_id' => $kuis->id,
+            'siswa_id' => $siswa->id,
+            'selesai_pada' => null,
+        ]);
+        $this->assertEquals(0.0, \App\Services\NilaiService::rataKuis($pengajaran->id, $siswa->id));
+    }
+
+    public function test_ekspor_rekap_wali_tidak_mengisi_nilai_untuk_komponen_belum_lengkap(): void
+    {
+        $guru = $this->buatGuru();
+        $kelas = $this->buatKelas();
+        $kelas->update(['wali_kelas_id' => $guru->id]);
+        $matematika = $this->buatMapel('Matematika', true);
+        $pengajaran = $this->buatPengajaran($guru, $matematika, $kelas);
+        $siswa = $this->buatSiswa($kelas, '1001', 'Budi');
+
+        // Hanya UTS yang terisi -> komponen belum lengkap; nilai_akhir di DB 0.
+        Nilai::create([
+            'pengajaran_id' => $pengajaran->id,
+            'siswa_id' => $siswa->id,
+            'nilai_uts' => 80,
+            'nilai_akhir' => 0,
+        ]);
+
+        $this->actingAs($guru->user);
+        $response = $this->get(route('guru.rekapWali.export'));
+        $response->assertOk();
+
+        $tmp = tempnam(sys_get_temp_dir(), 'rekap_wali_test_') . '.xlsx';
+        file_put_contents($tmp, $response->getContent());
+        $zip = new ZipArchive();
+        $this->assertTrue($zip->open($tmp) === true);
+        $sheet = (string) $zip->getFromName('xl/worksheets/sheet1.xml');
+        $zip->close();
+        @unlink($tmp);
+
+        $this->assertStringContainsString('Budi', $sheet);
+        // Kolom C = Matematika, D = Rata-rata; keduanya harus kosong, bukan 0.
+        $this->assertStringNotContainsString('<c r="C2"', $sheet);
+        $this->assertStringNotContainsString('<c r="D2"', $sheet);
+    }
+
+    public function test_admin_bisa_tambah_dan_hapus_mapel_yang_tidak_dipakai(): void
+    {
+        $this->actingAs($this->buatAdmin());
+
+        $this->buatMapel('Fisika', false);
+        $this->get(route('admin.dashboard', ['tab' => 'mapel']))
+            ->assertOk()
+            ->assertSee('Tambah Mata Pelajaran')
+            ->assertSee('Fisika')
+            ->assertSee('Hapus');
+
+        $this->post(route('admin.mapel.store'), [
+            'nama_mapel' => 'Sejarah Indonesia',
+            'kkm' => 75,
+        ])->assertSessionHas('success');
+        $baru = Mapel::where('nama_mapel', 'Sejarah Indonesia')->firstOrFail();
+        $this->assertFalse((bool) $baru->aktif_elearning);
+
+        $this->delete(route('admin.mapel.destroy', $baru))->assertSessionHas('success');
+        $this->assertDatabaseMissing('mapel', ['id' => $baru->id]);
+
+        // Mapel yang masih dipakai pengajaran tidak boleh dihapus atau dinonaktifkan namanya.
+        $guru = $this->buatGuru();
+        $kelas = $this->buatKelas();
+        $matematika = $this->buatMapel('Matematika', true);
+        $this->buatPengajaran($guru, $matematika, $kelas);
+
+        $this->delete(route('admin.mapel.destroy', $matematika))->assertSessionHas('error');
+        $this->assertDatabaseHas('mapel', ['id' => $matematika->id]);
+
+        $this->post(route('admin.mapel.update', $matematika), [
+            'nama_mapel' => 'Matematika Peminatan',
+            'kkm' => 75,
+        ])->assertSessionHasErrors('nama_mapel');
+        $this->assertDatabaseHas('mapel', ['id' => $matematika->id, 'nama_mapel' => 'Matematika', 'aktif_elearning' => true]);
     }
 }
