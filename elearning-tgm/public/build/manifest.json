@@ -1,0 +1,33 @@
+{
+  "node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2": {
+    "file": "assets/inter-latin-wght-normal-B-_oQOMI.woff2",
+    "src": "node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2"
+  },
+  "resources/css/app.css": {
+    "file": "assets/app-DMQYwFqz.css",
+    "src": "resources/css/app.css",
+    "isEntry": true,
+    "name": "app",
+    "names": [
+      "app.css"
+    ]
+  },
+  "resources/js/app.js": {
+    "file": "assets/app-DgNUnIpO.js",
+    "name": "app",
+    "src": "resources/js/app.js",
+    "isEntry": true,
+    "dynamicImports": [
+      "resources/js/filepond.js"
+    ]
+  },
+  "resources/js/filepond.js": {
+    "file": "assets/filepond-BTqqoPZr.js",
+    "name": "filepond",
+    "src": "resources/js/filepond.js",
+    "isDynamicEntry": true,
+    "css": [
+      "assets/filepond-C3n9Qlij.css"
+    ]
+  }
+}

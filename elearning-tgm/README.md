@@ -29,6 +29,10 @@ memiliki input berkas. Halaman memakai `@vite(...)`, jadi
 `public/build/manifest.json` harus ada (jalankan `npm run build`) sebelum
 aplikasi dibuka. Jangan memakai CDN Tailwind.
 
+Hasil build `public/build` ikut di-commit agar deployment Vercel selalu punya
+manifest Vite. Setiap kali aset diubah, jalankan `npm run build` lalu commit
+ulang folder tersebut.
+
 ### Performa
 
 - **OPcache** (server PHP): aktifkan `opcache.enable=1`; di production set
