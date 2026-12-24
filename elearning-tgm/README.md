@@ -45,9 +45,11 @@ ulang folder tersebut.
 - **Database**: migrasi `2026_12_23_000002_add_performance_indexes` menambah
   index yang dipakai halaman absensi dan rekap (jalankan `php artisan migrate`).
 - **Vercel**: fungsi dijalankan di region `hnd1` (Tokyo) agar dekat dengan TiDB
-  `ap-northeast-1`, dan aset dibangun otomatis lewat `buildCommand`
-  (`npm run build`) di `vercel.json`. Untuk unggahan berkas, gunakan object
-  storage (S3) karena penyimpanan fungsi serverless bersifat sementara.
+  `ap-northeast-1`. Aset Vite dibangun lokal lalu di-commit (`public/build`);
+  `buildCommand` di `vercel.json` sengaja dikosongkan agar manifest di fungsi
+  selalu cocok dengan aset statis yang ter-deploy. Untuk unggahan berkas,
+  gunakan object storage (S3) karena penyimpanan fungsi serverless bersifat
+  sementara.
 
 ## About Laravel
 
