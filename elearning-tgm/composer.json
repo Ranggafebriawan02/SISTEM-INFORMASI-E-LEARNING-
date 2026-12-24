@@ -58,6 +58,9 @@
             "@php artisan route:clear",
             "@php artisan view:clear"
         ],
+        "vercel": [
+            "npm ci --no-audit --no-fund && npm run build"
+        ],
         "post-autoload-dump": [
             "Illuminate\\Foundation\\ComposerScripts::postAutoloadDump",
             "@php artisan package:discover --ansi"

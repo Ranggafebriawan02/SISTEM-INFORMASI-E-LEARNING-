@@ -3,6 +3,18 @@
 use Illuminate\Support\Str;
 use Pdo\Mysql;
 
+// Untuk host MySQL remote (mis. TiDB Cloud), pakai CA dari env atau cari
+// bundle CA yang benar-benar ada di sistem (path berbeda antara Linux/Windows).
+$mysqlSslCa = env('MYSQL_ATTR_SSL_CA');
+if (! $mysqlSslCa && ! in_array(env('DB_HOST', '127.0.0.1'), ['127.0.0.1', 'localhost'], true)) {
+    foreach (['/etc/ssl/certs/ca-certificates.crt', '/etc/pki/tls/certs/ca-bundle.crt', '/etc/ssl/cert.pem'] as $caFile) {
+        if (is_file($caFile)) {
+            $mysqlSslCa = $caFile;
+            break;
+        }
+    }
+}
+
 return [
 
     /*
@@ -60,7 +72,7 @@ return [
             'strict' => true,
             'engine' => null,
             'options' => extension_loaded('pdo_mysql') ? array_filter([
-                (PHP_VERSION_ID >= 80500 ? Mysql::ATTR_SSL_CA : PDO::MYSQL_ATTR_SSL_CA) => env('MYSQL_ATTR_SSL_CA', !in_array(env('DB_HOST', '127.0.0.1'), ['127.0.0.1', 'localhost']) ? '/etc/ssl/certs/ca-certificates.crt' : null),
+                (PHP_VERSION_ID >= 80500 ? Mysql::ATTR_SSL_CA : PDO::MYSQL_ATTR_SSL_CA) => $mysqlSslCa,
             ]) : [],
         ],
 
@@ -80,7 +92,7 @@ return [
             'strict' => true,
             'engine' => null,
             'options' => extension_loaded('pdo_mysql') ? array_filter([
-                (PHP_VERSION_ID >= 80500 ? Mysql::ATTR_SSL_CA : PDO::MYSQL_ATTR_SSL_CA) => env('MYSQL_ATTR_SSL_CA', !in_array(env('DB_HOST', '127.0.0.1'), ['127.0.0.1', 'localhost']) ? '/etc/ssl/certs/ca-certificates.crt' : null),
+                (PHP_VERSION_ID >= 80500 ? Mysql::ATTR_SSL_CA : PDO::MYSQL_ATTR_SSL_CA) => $mysqlSslCa,
             ]) : [],
         ],
 
